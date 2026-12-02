@@ -3,6 +3,7 @@ package news
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -213,7 +214,7 @@ func (s *Server) newspaperRoutes() {
 		if e != nil {
 			return e
 		}
-		respond(w, 200, p)
+		respond(w, 200, s.visibleStoryResponse(p))
 		return nil
 	})
 	s.handle("GET "+base+"/public/newspapers", func(w http.ResponseWriter, r *http.Request) error {
@@ -221,6 +222,7 @@ func (s *Server) newspaperRoutes() {
 		if e != nil {
 			return e
 		}
+		items = slices.DeleteFunc(items, func(d Doc) bool { return str(d["id"]) == "original-01" && !s.originalIssueReadable(d) })
 		sort.SliceStable(items, func(i, j int) bool {
 			if str(items[i]["date"]) == str(items[j]["date"]) {
 				return str(items[i]["publishedAt"]) > str(items[j]["publishedAt"])
@@ -230,7 +232,7 @@ func (s *Server) newspaperRoutes() {
 		for _, d := range items {
 			delete(d, "html")
 		}
-		respond(w, 200, Doc{"items": items, "total": len(items)})
+		respond(w, 200, s.visibleStoryResponse(Doc{"items": items, "total": len(items)}))
 		return nil
 	})
 	s.handle("GET "+base+"/public/newspapers/{slug}", func(w http.ResponseWriter, r *http.Request) error {
@@ -240,7 +242,10 @@ func (s *Server) newspaperRoutes() {
 		}
 		for _, d := range items {
 			if str(d["slug"]) == r.PathValue("slug") {
-				respond(w, 200, d)
+				if str(d["id"]) == "original-01" && !s.originalIssueReadable(d) {
+					return errStatus(404, "Original issue is not admitted")
+				}
+				respond(w, 200, s.visibleStoryResponse(d))
 				return nil
 			}
 		}

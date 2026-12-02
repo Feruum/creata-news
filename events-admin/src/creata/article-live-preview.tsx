@@ -1,6 +1,7 @@
-import { articleBodyBlocks, articlePhotoLayout, safeExternalUrl, type Article, type Locale } from '@creata/contracts'
+import { articleBodyBlocks, articlePhotoLayout, safeExternalUrl, storyDevelopmentVisible, type Article, type Locale } from '@creata/contracts'
 import { formatDate, tr } from './i18n'
 import { ArticlePhotoFigure } from './article-photos'
+import {editorialMediaPreviewURL} from './visual-article-model'
 
 export function ArticleLivePreview({ article, language, label, publicWebsite }: {
   article: Article
@@ -9,14 +10,14 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
   publicWebsite: string
 }) {
   const text = (key: 'title' | 'lead' | 'summary' | 'body' | 'actions') => article[key]?.[language] || ''
-  const summary = text('summary'), actions = text('actions')
+  const summary = text('summary'), actions = storyDevelopmentVisible ? text('actions') : ''
   const blocks = articleBodyBlocks(text('body'))
   const { cover, inline } = articlePhotoLayout(article)
   const sources = article.sources?.flatMap(source => {
     const href = safeExternalUrl(source.url)
     return href ? [{ source, href }] : []
   }) ?? []
-  const updates = (article.storyUpdates ?? []).flatMap(update => {
+  const updates = (storyDevelopmentVisible ? article.storyUpdates ?? [] : []).flatMap(update => {
     const title = update.title[language]?.trim()
     const body = update.body[language]?.trim()
     const href = safeExternalUrl(update.sourceUrl)
@@ -27,7 +28,7 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
   const audience = article.actionGuide?.audience[language]?.trim()
   const steps = article.actionGuide?.steps[language]?.trim()
   const guideSource = safeExternalUrl(article.actionGuide?.sourceUrl ?? '')
-  const guide = audience && steps && guideSource ? { audience, steps, href: guideSource } : null
+  const guide = storyDevelopmentVisible && audience && steps && guideSource ? { audience, steps, href: guideSource } : null
   const contents: { id: string; label: string }[] = []
   if (summary) contents.push({ id: 'summary', label: tr('articleBrief', language) })
   if (latest) contents.push({ id: 'timeline', label: tr('storyUpdates', language) })
@@ -39,13 +40,14 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
   if (sources.length) contents.push({ id: 'sources', label: tr('facts', language) })
 
   return <section className='article-live-preview' id='article-live-preview' aria-label={label} lang={language}>
+    <p className='article-live-preview-label'>{tr('livePreviewLocal', language)}</p>
     <h3>{text('title') || tr('untitled', language)}</h3>
     {text('lead') && <p className='article-live-lead'>{text('lead')}</p>}
     {article.media?.url && inline.length > 0 && <figure className='article-photo'>
-      <img src={article.media.url} alt={article.media.caption} referrerPolicy='no-referrer'/>
+      <img src={editorialMediaPreviewURL(article.media.url,publicWebsite)} alt={article.media.caption} referrerPolicy='no-referrer'/>
       <figcaption>{article.media.caption}{article.media.credit && ` · ${article.media.credit}`}</figcaption>
     </figure>}
-    {cover && <ArticlePhotoFigure photo={cover} language={language} priority/>}
+    {cover && <ArticlePhotoFigure photo={{...cover,url:editorialMediaPreviewURL(cover.url,publicWebsite)}} language={language} priority/>}
     {latest && <p className='article-live-latest'>
       <strong>{tr('storyLatest', language)}</strong>{' · '}
       <time dateTime={latest.occurredAt}>{formatDate(latest.occurredAt, language, true)}</time>
@@ -78,7 +80,7 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
         heading ? <h4 key={index} id={`live-${id}`}>{heading}</h4> : <p key={index} id={id ? `live-${id}` : undefined}>{text}</p>
       )) : <p className='muted'>{tr('livePreviewEmpty', language)}</p>}
     </div>
-    {inline.map(photo => <ArticlePhotoFigure key={photo.url} photo={photo} language={language}/>)}
+    {inline.map(photo => <ArticlePhotoFigure key={photo.url} photo={{...photo,url:editorialMediaPreviewURL(photo.url,publicWebsite)}} language={language}/>)}
     {actions && <section id='live-actions'><h4>{tr('actions', language)}</h4><p>{actions}</p></section>}
     {guide && <section id='live-action-guide' className='article-live-guide'>
       <h4>{tr('storyGuide', language)}</h4>

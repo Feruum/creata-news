@@ -1,10 +1,43 @@
 """Durable paid-response outbox; accounting retries never require another AI call."""
+from bisect import bisect_right
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import time
 from pathlib import Path
+
+class UnknownAfterHandoff(RuntimeError):
+    def __init__(self,reservation_id):
+        super().__init__('Paid AI handoff outcome requires reconciliation')
+        self.reservation_id=reservation_id
+
+def pending_handoff(record):
+    return bool(record and record.get('state') in ('reserving','reserved','handoff_started','unknown'))
+
+def refresh_handoff(api,record,strict=True):
+    """Return a recoverable prehandoff marker, never retry a handed-off spend.
+    Unknown records do not block unrelated jobs; only manual server evidence
+    can release a local marker after a transport ambiguity."""
+    if record.get('state')=='reserving':return record
+    reservation_id=record['reservationId']
+    try:status=api.get('/internal/ai/'+reservation_id+'/status')
+    except Exception as error:
+        if strict:raise UnknownAfterHandoff(reservation_id) from error
+        return record
+    if status.get('resolvedAt'):
+        if isinstance(record.get('output'),dict):
+            record['usage']={'reservationId':reservation_id,'costUsd':status['costUsd'],'inputTokens':status['inputTokens'],'outputTokens':status['outputTokens']}
+            record['accounted']=True;record.pop('state',None);save_record(record)
+            return record
+        clear_record(record['jobId'],record['phase'])
+        return None
+    if record.get('state')=='reserved' and status.get('outcome')=='reserved':return record
+    if status.get('outcome')=='known_rejected' and record.get('state')=='reserved':
+        clear_record(record['jobId'],record['phase']);return None
+    if strict:raise UnknownAfterHandoff(reservation_id)
+    return record
 
 def retry_transport(operation,attempts=3):
     for attempt in range(attempts):
@@ -29,6 +62,10 @@ def save_record(record):
         with os.fdopen(fd,'w',encoding='utf-8') as file:
             json.dump(record,file,ensure_ascii=False);file.flush();os.fsync(file.fileno())
         os.replace(temporary,record_path(record['jobId'],record['phase']))
+        if hasattr(os,'O_DIRECTORY'):
+            directory_fd=os.open(directory,os.O_RDONLY|os.O_DIRECTORY)
+            try:os.fsync(directory_fd)
+            finally:os.close(directory_fd)
     finally:
         try:os.unlink(temporary)
         except FileNotFoundError:pass
@@ -45,17 +82,35 @@ def commit_usage(api,usage):
 
 def reconcile_phase(api,job_id,phase,usage=(),completed=False):
     record=load_record(job_id,phase) if job_id else None
+    if pending_handoff(record):
+        record=refresh_handoff(api,record)
+        if pending_handoff(record):return
     combined=list(usage)
-    if record and not record.get('accounted'):combined.append(record['usage'])
+    if record and not record.get('accounted') and record.get('usage'):combined.append(record['usage'])
     commit_usage(api,combined)
     if record:
         record['accounted']=True
         if completed or record.get('rejected'):clear_record(job_id,phase)
         else:save_record(record)
 
-def reconcile_outbox(api):
-    directory=state_dir()
-    if not directory.exists():return
-    for path in sorted(directory.glob('*.json')):
-        record=json.loads(path.read_text(encoding='utf-8'))
-        reconcile_phase(api,record['jobId'],record['phase'],completed=record.get('checkpointed',False))
+def reconcile_outbox(api, *, after='', limit=None):
+    directory = state_dir()
+    paths = sorted(directory.glob('*.json'))
+    if not paths:
+        return ''
+    if limit is not None:
+        start = bisect_right([path.name for path in paths], after)
+        paths = (paths[start:] + paths[:start])[:limit]
+    for path in paths:
+        try:
+            record = json.loads(path.read_text(encoding='utf-8'))
+            if pending_handoff(record):
+                refresh_handoff(api, record, strict=False)
+            else:
+                reconcile_phase(api, record['jobId'], record['phase'], completed=record.get('checkpointed', False))
+        except Exception as error:
+            # Keep the receipt intact for the next reconciliation or operator review.
+            logging.getLogger(__name__).warning(
+                'Deferred AI receipt %r (%s)', path.name, type(error).__name__,
+            )
+    return paths[-1].name if paths else after

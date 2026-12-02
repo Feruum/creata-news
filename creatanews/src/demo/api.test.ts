@@ -29,12 +29,12 @@ describe('visitor-local demo actions',()=>{
  test('reader follows use published updates and persist across demo restarts',async()=>{
   const browser=storage()
   const seed=source as unknown as DemoSeed
-  const pipeline=createPipelineDemo(seed,browser)
+  const pipeline=createPipelineDemo(seed,browser,undefined,true)
   const article=seed.articles[0]
   const update={id:'demo-follow-update',occurredAt:'2026-11-22T10:00:00Z',title:article.title,body:article.lead,sourceUrl:'https://example.org/demo-update'}
   const path=`/admin/articles/${article.id}`
   const send=(method:string,body:unknown)=>({method,body:JSON.stringify(body)})
-  const request=createDemoRequest(browser)
+  const request=createDemoRequest(browser,true)
   const follows='/account/followed-stories'
   await request('/account',{method:'PATCH',body:JSON.stringify({name:'Returning demo reader'})})
   const previousState=JSON.parse(browser.getItem('creata:demo:v1')!)
@@ -45,7 +45,7 @@ describe('visitor-local demo actions',()=>{
   await pipeline.request(`${path}/actions`,send('POST',{action:'approve',expectedRevision:draft.revision}))
   await pipeline.request(`${path}/actions`,send('POST',{action:'publish',expectedRevision:draft.revision}))
   expect(await request(`${follows}/${article.id}`,{method:'POST'})).toEqual({ok:true})
-  const restarted=createDemoRequest(browser)
+  const restarted=createDemoRequest(browser,true)
   const following=(request=restarted)=>request<FollowedStories>(follows)
   expect((await following()).items.map(item=>item.id)).toEqual([article.id])
   expect((await following()).unreadUpdateIds).toEqual({[article.id]:[]})
@@ -56,9 +56,9 @@ describe('visitor-local demo actions',()=>{
   const read=`${follows}/${article.id}/read`
   await expect(restarted(read,{method:'POST',body:'{'})).rejects.toMatchObject({status:400})
   expect(await restarted(read,send('POST',{updateIds:[update.id]}))).toEqual({ok:true})
-  expect((await following(createDemoRequest(browser))).unreadUpdateIds).toEqual({[article.id]:[]})
+  expect((await following(createDemoRequest(browser,true))).unreadUpdateIds).toEqual({[article.id]:[]})
   expect(await restarted('/auth/me')).toMatchObject({user:{name:'Returning demo reader'}})
-  expect(await createDemoRequest(storage())(follows)).toEqual({items:[],unreadUpdateIds:{}})
+  expect(await createDemoRequest(storage(),true)(follows)).toEqual({items:[],unreadUpdateIds:{}})
   await restarted('/auth/logout',{method:'POST'})
   await expect(restarted(follows)).rejects.toMatchObject({status:401})
   await restarted('/auth/demo-login',{method:'POST'})
@@ -68,6 +68,9 @@ describe('visitor-local demo actions',()=>{
   await pipeline.request(`${path}/actions`,send('POST',{action:'approve',expectedRevision:draft.revision}))
   await pipeline.request(`${path}/actions`,send('POST',{action:'publish',expectedRevision:draft.revision}))
   expect(await restarted(follows)).toEqual({items:[],unreadUpdateIds:{}})
+ })
+ test('the paused followed-stories route is unavailable in the public demo',async()=>{
+  await expect(createDemoRequest(storage())('/account/followed-stories')).rejects.toMatchObject({status:404})
  })
  test('saves, reader preferences, votes and comments are isolated by browser',async()=>{
   const first=createDemoRequest(storage()),second=createDemoRequest(storage())

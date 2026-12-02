@@ -13,7 +13,7 @@ The development server proxies `/api` to `CREATA_API_ORIGIN` (default `http://lo
 
 Sign-in providers come from `/auth/me`; staff roles and permissions are enforced by the API. The local development role selector only appears if the backend explicitly reports `devAuth: true`. The Hermes control panel requires the administrator role. No production authentication fallback is provided.
 
-Run the shared domain tests with `bun run --filter @creata/editorial test`. Real-browser smoke tests for editorial creation/save/approval/publication and inactive source creation run with `bun run --filter @creata/editorial test:e2e` against the running local API and applications. Set `CREATA_BROWSER_EXECUTABLE` to the installed Chromium executable if using a different browser installation. These tests require an explicitly disposable development database and enabled local development sign-in.
+Run the shared domain tests with `bun run --filter @creata/editorial test`. From the workspace root, `bun run test:editorial-flow` starts a disposable PostgreSQL schema and separate instances of the API, reader, Editorial and Hermes Control, verifies the worker and delivery fixtures, then runs the real-browser editorial workflow (including bulk intake, visual editing, autosave, approval and publication). The full `bun run test:pipeline` also builds and tests the reader application. Set `CREATA_BROWSER_EXECUTABLE` to the installed Chromium executable if needed. Direct `bun run --filter @creata/editorial test:e2e` requires an explicitly disposable API and database; do not point the suite at the working editorial database.
 
 ## Current visual implementation
 

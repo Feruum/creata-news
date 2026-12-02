@@ -3,6 +3,7 @@ from .collectors import collect, page
 from .classification import validate_classification
 from .accounting import retry_transport, reconcile_phase, load_record, save_record
 from .exa import discover_evidence
+from .source_discovery import run_source_discovery
 from .extract import normalize_url
 import re
 
@@ -103,7 +104,7 @@ class Pipeline:
         def usage():
             values=list(self.provider.usage_for(phase)) if self.provider and hasattr(self.provider,'usage_for') else []
             pending=load_record(job_id,phase) if job_id else None
-            if pending and not any(item['reservationId']==pending['usage']['reservationId'] for item in values):values.append(pending['usage'])
+            if pending and pending.get('usage') and not any(item['reservationId']==pending['usage']['reservationId'] for item in values):values.append(pending['usage'])
             return values
         self.current_phase=phase
         save('running')
@@ -111,7 +112,7 @@ class Pipeline:
             value=operation()
         except Exception as err:
             record=load_record(job_id,phase) if job_id else None
-            if record and isinstance(err,ValueError):record['rejected']=True;save_record(record)
+            if record and record.get('usage') and isinstance(err,ValueError):record['rejected']=True;save_record(record)
             try:save('failed',error=str(err)[:1000],usage=usage())
             finally:reconcile_phase(self.api,job_id,phase,usage())
             raise
@@ -130,6 +131,8 @@ class Pipeline:
         kind=job['kind'];payload=job.get('payload') or {}
         if kind in ('collect','check'):
             return collect(payload.get('source') or payload,kind=='check')
+        if kind == 'discover_sources':
+            return run_source_discovery(payload)
         provider=None
         def get_provider():
             nonlocal provider

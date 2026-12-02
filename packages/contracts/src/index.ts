@@ -1,6 +1,17 @@
 import type {schemas} from './generated'
 export type {schemas,endpoints} from './generated'
 export { articleBodyBlocks, articlePhotoLayout, safeArticlePhotoUrl, safeExternalUrl } from './article-content'
+// Temporarily paused on all reader and editorial surfaces; retained records are not deleted.
+export const storyDevelopmentVisible: boolean = false
+/** Copy JSON response data without the temporarily hidden article extras. */
+export function withoutStoryDevelopment<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(item => withoutStoryDevelopment(item)) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'actionGuide' && key !== 'storyUpdates')
+      .map(([key, child]) => [key, withoutStoryDevelopment(child)])) as T
+  }
+  return value
+}
 export type Locale = schemas['Locale']
 export type LocalizedText = schemas['LocalizedText']
 export type SourceRef = schemas['SourceRef']
@@ -36,6 +47,8 @@ export type ResearchBrief = schemas['ResearchBrief']
 export type StorySimilarity = schemas['StorySimilarity']
 export type User = schemas['User']
 export type Story = schemas['Story']
+export type BankSubmission = schemas['BankSubmission']
+export type BankSubmissions = schemas['BankSubmissions']
 export type Source = schemas['Source']
 export type Job = schemas['Job']
 export type AISettings = schemas['AISettings']

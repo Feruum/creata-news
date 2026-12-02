@@ -205,7 +205,7 @@ func checkpoint(j, d Doc) error {
 }
 
 // Opportunities are selected from persisted approved records, never invented by a model.
-func eligibleOpportunities(t *Tx, ctx context.Context, article, story Doc) ([]Doc, error) {
+func eligibleOpportunities(t *Tx, ctx context.Context, article, story Doc, p0 ...bool) ([]Doc, error) {
 	all, e := t.List(ctx, "opportunity")
 	if e != nil {
 		return nil, e
@@ -217,7 +217,7 @@ func eligibleOpportunities(t *Tx, ctx context.Context, article, story Doc) ([]Do
 	}
 	language := locale(str(story["locale"]))
 	for _, o := range all {
-		if str(o["status"]) != "approved" || !parseTime(o["deadline"]).After(time.Now()) || str(o["categoryId"]) != category {
+		if str(o["status"]) != "approved" || !parseTime(o["deadline"]).After(time.Now()) || str(o["categoryId"]) != category || (len(p0) > 0 && p0[0] && !activeOpportunity(o, time.Now())) {
 			continue
 		}
 		if o["languages"] != nil && !has(o["languages"], language) {
@@ -226,7 +226,7 @@ func eligibleOpportunities(t *Tx, ctx context.Context, article, story Doc) ([]Do
 		if e := validateOpportunity(o); e != nil {
 			continue
 		}
-		out = append(out, o)
+		out = append(out, publicOpportunity(o, time.Now()))
 		if len(out) == 12 {
 			break
 		}
@@ -234,12 +234,12 @@ func eligibleOpportunities(t *Tx, ctx context.Context, article, story Doc) ([]Do
 	return out, nil
 }
 
-func attachJobOpportunities(t *Tx, ctx context.Context, j Doc) error {
+func attachJobOpportunities(t *Tx, ctx context.Context, j Doc, p0 ...bool) error {
 	if !has([]string{"draft", "rework"}, str(j["kind"])) {
 		return nil
 	}
 	p := object(j["payload"])
-	o, e := eligibleOpportunities(t, ctx, object(p["article"]), object(p["story"]))
+	o, e := eligibleOpportunities(t, ctx, object(p["article"]), object(p["story"]), p0...)
 	if e != nil {
 		return e
 	}
@@ -269,7 +269,7 @@ func enqueuePipelineJob(t *Tx, ctx context.Context, j Doc) error {
 	return t.Put(ctx, "job", j)
 }
 
-func validateJobOpportunities(t *Tx, ctx context.Context, p, result Doc) error {
+func validateJobOpportunities(t *Tx, ctx context.Context, p, result Doc, p0 ...bool) error {
 	if result["opportunityIds"] != nil {
 		if _, ok := result["opportunityIds"].([]any); !ok {
 			if _, ok = result["opportunityIds"].([]string); !ok {
@@ -289,7 +289,7 @@ func validateJobOpportunities(t *Tx, ctx context.Context, p, result Doc) error {
 		}
 		seen[oid] = true
 		o, e := t.Get(ctx, "opportunity", oid)
-		if e != nil || str(o["status"]) != "approved" || !parseTime(o["deadline"]).After(time.Now()) {
+		if e != nil || str(o["status"]) != "approved" || !parseTime(o["deadline"]).After(time.Now()) || (len(p0) > 0 && p0[0] && !activeOpportunity(o, time.Now())) {
 			return errStatus(400, "Selected opportunity is no longer available")
 		}
 	}

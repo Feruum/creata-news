@@ -1,18 +1,19 @@
+import { ReleaseKindField } from './release-kind-field'
 import { PublicationPostizOptions, PostizDeliveries } from './postiz'
 import type { schemas } from '@creata/contracts'
 import {applicationUrls} from './demo'
-import { useEffect, useState } from 'react'
-import { Link, useParams, useSearch } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, articlePhotoLayout } from '@creata/contracts'
-import { ArrowLeft, Clock3, ExternalLink as ExternalIcon, Save } from 'lucide-react'
+import { ApiError, articlePhotoLayout, storyDevelopmentVisible } from '@creata/contracts'
+import { ArrowLeft, ChevronDown, Clock3, ExternalLink as ExternalIcon, Save } from 'lucide-react'
 import { useAdmin, useCategories, useStaff } from './hooks'
-import { allowedArticleActions, articleFields, canPublishArticle, csv, emptyText, localized } from './domain'
+import { articleFields, canPublishArticle, csv, emptyText, localized } from './domain'
 import { Badge, Button, ErrorPanel, Field, Loading, LocaleTabs, Modal, PageHead, SavedIndicator } from './ui'
 import { formatDate, locales, type CopyKey } from './i18n'
-import type { Article, ArticleAction, Author, List, Locale, Media, Revision } from './types'
+import type { Article, ArticleAction, Author, Job, List, Locale, Media, Revision } from './types'
 import { ArticleResearch } from './pipeline-progress'
-import { ArticleBodyField } from './article-body-field'
+import { VisualArticleFields } from './visual-article-fields'
 import { ArticleSources } from './article-sources'
 import { ArticleReviewNotes } from './article-review-notes'
 import { ArticleLivePreview } from './article-live-preview'
@@ -21,6 +22,9 @@ import { ArticleStoryFields } from './article-story-fields'
 import { ArticleFollowUp } from './article-follow-up'
 import { articleFollowUpKey, storyFollowUpsKey } from './story-follow-up'
 import { revisionFields, revisionLines, type RevisionField, type RevisionLine } from './revision-comparison'
+import { articleWorkspaceActions, currentDraftJob, saveForReview, serverRevisionChanged, type EditableArticle } from './article-workflow'
+import { articleAutosaveDelay, canAutosaveDraft, mergeAutosaveArticle } from './article-autosave'
+import './article-workspace.css'
 
 const editorTabs = [
  { id: 'sources', label: 'facts', mobileOnly: true },
@@ -29,18 +33,36 @@ const editorTabs = [
  { id: 'media', label: 'media', mobileOnly: true },
 ] as const satisfies ReadonlyArray<{ id: string; label: CopyKey; mobileOnly?: boolean }>
 type EditorTab = typeof editorTabs[number]['id']
-type EditableArticle = Article & { storySlug?: string }
+const widePreviewQuery = '(min-width: 1251px)'
 
 export function ArticleEditor(){
- const {articleId}=useParams({strict:false}) as {articleId:string};const {api,locale}=useAdmin()
+ const {articleId}=useParams({strict:false}) as {articleId:string}
  const search = useSearch({ strict: false }) as { tab?: string }
+ return <ArticleWorkspace articleId={articleId} initialTab={search.tab}/>
+}
+
+export function ArticleWorkspace({articleId,backTo='/articles',backSearch,embedded=false,initialTab}: {
+ articleId:string;backTo?:string;backSearch?:Record<string,string>;embedded?:boolean;initialTab?:string
+}){
+ const {api,locale}=useAdmin()
  const [lang,setLang]=useState<Locale>(locale)
- const [tab,setTab]=useState<EditorTab>(search.tab === 'story' ? 'story' : 'text')
- const [livePreview,setLivePreview]=useState(false)
+ const [tab,setTab]=useState<EditorTab>(storyDevelopmentVisible && initialTab === 'story' ? 'story' : 'text')
+ const [wide,setWide]=useState(()=>typeof window!=='undefined' && window.matchMedia(widePreviewQuery).matches)
+ const [widePreview,setWidePreview]=useState(true)
+ const [narrowPreview,setNarrowPreview]=useState(false)
+ useEffect(()=>{
+   const media=window.matchMedia(widePreviewQuery)
+   const change=()=>{setWide(media.matches);if(media.matches)setNarrowPreview(false)}
+   media.addEventListener('change',change)
+   return()=>media.removeEventListener('change',change)
+ },[])
+ const split=wide
+ const livePreview=split?widePreview:narrowPreview
  const query=useQuery({queryKey:['article',articleId],queryFn:()=>api<EditableArticle>(`/admin/articles/${encodeURIComponent(articleId)}`)})
- if(query.isPending)return <Loading/>;if(query.error)return <ErrorPanel error={query.error} retry={()=>void query.refetch()}/>
- return <ArticleEditorForm key={`${query.data.id}:${query.data.revision}`} initial={query.data} reload={()=>void query.refetch()}
-   lang={lang} setLang={setLang} tab={tab} setTab={setTab} livePreview={livePreview} togglePreview={()=>setLivePreview(value=>!value)}/>
+ if(query.isPending)return <Loading/>;if(!query.data)return <ErrorPanel error={query.error} retry={()=>void query.refetch()}/>
+ return <div className='article-workspace' data-embedded={embedded}><ArticleEditorForm key={query.data.id} incoming={query.data} reload={async()=> (await query.refetch({throwOnError:true})).data!}
+   lang={lang} setLang={setLang} tab={tab} setTab={setTab} livePreview={livePreview} wide={split} backTo={backTo} backSearch={backSearch} embedded={embedded}
+   togglePreview={()=>split?setWidePreview(value=>!value):setNarrowPreview(value=>!value)}/></div>
 }
 
 function RevisionCompare({ article, onClose }: { article: Article; onClose: () => void }) {
@@ -70,7 +92,7 @@ function RevisionCompare({ article, onClose }: { article: Article; onClose: () =
          {revisions.map(r => <option value={r.revision} key={r.revision}>{t('revision')} {r.revision} · {formatDate(r.createdAt, locale, true)}</option>)}
        </select>
        <select aria-label={t('comparisonSection')} value={field} onChange={event => setField(event.target.value as RevisionField)}>
-         {Object.entries(revisionFields).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>)}
+         {Object.entries(revisionFields).filter(([value])=>storyDevelopmentVisible||!['actions','actionGuide','storyUpdates'].includes(value)).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>)}
        </select>
      </div>
      {previous ? <div className='revision-grid'>
@@ -84,37 +106,143 @@ function RevisionCompare({ article, onClose }: { article: Article; onClose: () =
  </Modal>
 }
 
-function ArticleEditorForm({initial,reload,lang,setLang,tab,setTab,livePreview,togglePreview}:{
- initial:EditableArticle;reload:()=>void;lang:Locale;setLang:(locale:Locale)=>void;tab:EditorTab;setTab:(tab:EditorTab)=>void;livePreview:boolean;togglePreview:()=>void
+function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,wide,togglePreview,backTo,backSearch,embedded}:{
+ incoming:EditableArticle;reload:()=>Promise<EditableArticle>;lang:Locale;setLang:(locale:Locale)=>void;tab:EditorTab;setTab:(tab:EditorTab)=>void;livePreview:boolean;wide:boolean;togglePreview:()=>void;backTo:string;backSearch?:Record<string,string>;embedded:boolean
 }){
  const [postizTargets, setPostizTargets] = useState<schemas['PostizTarget'][] | undefined>([])
  const {api,t,locale,session,toast}=useAdmin();const client=useQueryClient();const categories=useCategories();const authors=useQuery({queryKey:['authors'],queryFn:()=>api<List<Author>>('/admin/authors')})
- const staff=useStaff();const [article,setArticle]=useState<Article>(()=>structuredClone(initial)),[history,setHistory]=useState(false),[action,setAction]=useState<ArticleAction|null>(null),[note,setNote]=useState(''),[schedule,setSchedule]=useState(''),[uploaded,setUploaded]=useState(false)
+ const staff=useStaff()
+ const [initial,setInitial]=useState(incoming)
+ const [article,setArticle]=useState<EditableArticle>(()=>structuredClone(initial))
+ const [history,setHistory]=useState(false),[action,setAction]=useState<ArticleAction|null>(null),[note,setNote]=useState(''),[schedule,setSchedule]=useState('')
+ const [moreActions,setMoreActions]=useState(false)
+ const [manualTakeover,setManualTakeover]=useState(false),[confirmTakeover,setConfirmTakeover]=useState(false)
+ const [submitError,setSubmitError]=useState<unknown>(null)
+ const [reloadError,setReloadError]=useState<unknown>(null),[reloading,setReloading]=useState(false)
  const [media,setMedia]=useState<Media>(article.media||{url:'',caption:'',credit:'',rights:''})
+ const mediaPanel=useRef<HTMLElement>(null)
  const { cover } = articlePhotoLayout({ media, photos: article.photos })
- const dirty=JSON.stringify(articleFields(article))!==JSON.stringify(articleFields(initial))
- const user=session!.user!;const canEdit=user.roles.includes('chief_editor')||(user.roles.includes('editor')&&user.verticals.includes(article.categoryId))||(user.roles.includes('author')&&article.authorId===user.id)
- const permitted=allowedArticleActions(user,article)
+ const draftFingerprint=JSON.stringify(articleFields(article))
+ const dirty=draftFingerprint!==JSON.stringify(articleFields(initial))
+ const navigation=useBlocker({shouldBlockFn:()=>dirty,enableBeforeUnload:dirty,disabled:!dirty,withResolver:true})
+ const serverChanged=serverRevisionChanged(initial,incoming)
+ const user=session!.user!
+ const checkingDraft=initial.status==='writing'||initial.status==='rework'
+ const jobs=useQuery({queryKey:['article-research',initial.id],queryFn:()=>api<List<Job>>(`/admin/articles/${encodeURIComponent(initial.id)}/research`),enabled:checkingDraft})
+ const currentJob=currentDraftJob(initial,jobs.data?.items??[])
+ const processingUnknown=checkingDraft&&(!jobs.data||!!jobs.error||currentJob?.status==='succeeded'||(!currentJob&&(jobs.isFetching||!!initial.activeAIJobId)))
+ const processing=processingUnknown||currentJob?.status==='queued'||currentJob?.status==='running'
+ const [releaseKind,setReleaseKind]=useState('')
+ const releaseChoice=Boolean(session?.capabilities?.p0ReleaseMode)&&(action==='unpublish'||((action==='publish'||action==='schedule')&&!!initial.publishedRevision&&initial.publishedRevision!==initial.revision))
+ const workflow=articleWorkspaceActions(user,initial,dirty,processing,manualTakeover,Boolean(session?.capabilities?.p0ReleaseMode))
  const missingTranslations=locales.map(language=>({
    language, fields:(['title','body'] as const).filter(field=>!article[field]?.[language]?.trim()),
  })).filter(item=>item.fields.length)
- const onSuccess=(data:unknown)=>{const a=data as Article;if(a?.id&&a.revision){setArticle(structuredClone(a));setMedia(a.media||{url:'',caption:'',credit:'',rights:''});client.setQueryData(['article',a.id],a)}void client.invalidateQueries({queryKey:['article',article.id]});void client.invalidateQueries({queryKey:['postiz-deliveries',article.id]});void client.invalidateQueries({queryKey:['articles']});void client.invalidateQueries({queryKey:['analytics']});void client.invalidateQueries({queryKey:['revisions',article.id]});void client.invalidateQueries({queryKey:articleFollowUpKey(article.id)});void client.invalidateQueries({queryKey:storyFollowUpsKey});toast(t('saved'));setAction(null);setNote('')}
- const save=useMutation({mutationFn:()=>api<Article>(`/admin/articles/${encodeURIComponent(article.id)}`,{method:'PATCH',body:JSON.stringify({...articleFields(article),expectedRevision:initial.revision})}),onSuccess})
- const act=useMutation({mutationFn:()=>api<Article>(`/admin/articles/${encodeURIComponent(article.id)}/actions`,{method:'POST',body:JSON.stringify({action,expectedRevision:initial.revision,postizTargets:(action==='publish'||action==='schedule')?postizTargets:undefined,note:note.trim()||undefined,scheduledAt:action==='schedule'&&schedule?new Date(schedule).toISOString():undefined})}),onSuccess})
- const upload=useMutation({mutationFn:async(file:File)=>{const form=new FormData();form.set('file',file);form.set('credit',media.credit);form.set('rights',media.rights);form.set('caption',media.caption);return api<Media>('/admin/media',{method:'POST',body:form})},onSuccess:data=>{const value={...media,...data};setMedia(value);setArticle(prev=>({...prev,media:value}));setUploaded(true);toast(t('saved'))}})
- const update=(key:string,value:unknown)=>setArticle(prev=>({...prev,[key]:value}));const updateText=(key:'title'|'lead'|'body'|'summary'|'actions',value:string)=>update(key,{...(article[key]||emptyText()),[lang]:value})
- const pending=save.isPending||act.isPending;const failure=save.error||act.error;const conflict=failure instanceof ApiError&&failure.status===409
- const storyTab=tab==='story'
+ const applySaved=(saved:EditableArticle)=>{
+   setInitial(saved);setArticle(structuredClone(saved));setMedia(saved.media||{url:'',caption:'',credit:'',rights:''});setManualTakeover(false);setConfirmTakeover(false)
+ }
+ const writeLock=useRef(false)
+ const autosave=useMutation({mutationFn:async(sent:EditableArticle)=>{
+   await client.cancelQueries({queryKey:['article',sent.id]})
+   return api<EditableArticle>(`/admin/articles/${encodeURIComponent(sent.id)}`,{method:'PATCH',body:JSON.stringify({...articleFields(sent),expectedRevision:sent.revision,autosave:true})})
+ },onSuccess:(saved,sent)=>{
+   setInitial(saved);setArticle(latest=>mergeAutosaveArticle(latest,sent,saved))
+   const emptyMedia={url:'',caption:'',credit:'',rights:''}
+   setMedia(latest=>JSON.stringify(latest)===JSON.stringify(sent.media??emptyMedia)?saved.media??emptyMedia:latest)
+   // A fetch may already have observed another edit after this response was
+   // committed. Don't replace that newer revision with the request result.
+   client.setQueryData<EditableArticle>(['article',saved.id],current=>current&&current.revision>=saved.revision?current:saved)
+   void client.invalidateQueries({queryKey:['article',saved.id]});void client.invalidateQueries({queryKey:['articles']});void client.invalidateQueries({queryKey:['revisions',saved.id]})
+ },onSettled:()=>{writeLock.current=false}})
+ const onSuccess=(saved:EditableArticle)=>{
+   void client.invalidateQueries({queryKey:['article-research',saved.id]})
+   applySaved(saved);client.setQueryData(['article',saved.id],saved)
+   void client.invalidateQueries({queryKey:['article',saved.id]});void client.invalidateQueries({queryKey:['postiz-deliveries',saved.id]});void client.invalidateQueries({queryKey:['articles']});void client.invalidateQueries({queryKey:['analytics']});void client.invalidateQueries({queryKey:['revisions',saved.id]});void client.invalidateQueries({queryKey:articleFollowUpKey(saved.id)});void client.invalidateQueries({queryKey:storyFollowUpsKey})
+   toast(t('saved'));setAction(null);setNote('');setSubmitError(null);setMoreActions(false);autosave.reset()
+ }
+ const save=useMutation({mutationFn:async(submit:boolean)=>{
+   await client.cancelQueries({queryKey:['article',article.id]})
+   const patch=()=>api<EditableArticle>(`/admin/articles/${encodeURIComponent(article.id)}`,{method:'PATCH',body:JSON.stringify({...articleFields(article),expectedRevision:initial.revision})})
+   return submit?saveForReview(patch,expectedRevision=>api<EditableArticle>(`/admin/articles/${encodeURIComponent(article.id)}/actions`,{method:'POST',body:JSON.stringify({action:'submit',expectedRevision})})):{article:await patch()}
+ },onSuccess:result=>{onSuccess(result.article);if('submitError' in result)setSubmitError(result.submitError)},onSettled:()=>{writeLock.current=false}})
+ const act=useMutation({mutationFn:async()=>{
+   await client.cancelQueries({queryKey:['article',article.id]})
+   return api<EditableArticle>(`/admin/articles/${encodeURIComponent(article.id)}/actions`,{method:'POST',body:JSON.stringify({action,recallKind:releaseChoice&&action==='unpublish'?releaseKind:undefined,correctionKind:releaseChoice&&action!=='unpublish'?releaseKind:undefined,expectedRevision:initial.revision,postizTargets:(action==='publish'||action==='schedule')?postizTargets:undefined,note:note.trim()||undefined,scheduledAt:action==='schedule'&&schedule?new Date(schedule).toISOString():undefined})})
+ },onSuccess,onSettled:()=>{writeLock.current=false}})
+ const upload=useMutation({mutationFn:async(file:File)=>{const form=new FormData();form.set('file',file);form.set('credit',media.credit);form.set('rights',media.rights);form.set('caption',media.caption);return api<Media>('/admin/media',{method:'POST',body:form})},onSuccess:data=>{const value={...media,...data};setMedia(value);setArticle(prev=>({...prev,media:value}));toast(t('saved'))}})
+ const update=(key:string,value:unknown)=>setArticle(prev=>({...prev,[key]:value}));const updateText=(key:'title'|'lead'|'body'|'summary'|'actions',value:string)=>setArticle(prev=>({...prev,[key]:{...(prev[key]||emptyText()),[lang]:value}}))
+ const hardPending=save.isPending||act.isPending||upload.isPending||reloading
+ const pending=hardPending||autosave.isPending
+ const failure=save.error||act.error||submitError||reloadError||autosave.error
+ const conflict=failure instanceof ApiError&&failure.status===409
+ const blocked=pending||serverChanged||conflict||processing
+ const saveBlocked=pending||serverChanged||conflict||(processing&&!manualTakeover)
+ const canEdit=workflow.canEdit
+ const editDisabled=!canEdit||hardPending||(processing&&!manualTakeover)
+ const storyTab=storyDevelopmentVisible&&tab==='story'
  const updates=article.storyUpdates ?? []
- const updateDateMissing=updates.some(update=>!update.occurredAt)
- useEffect(()=>{if(!dirty)return;const protect=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',protect);return()=>window.removeEventListener('beforeunload',protect)},[dirty])
- return <><Link to='/articles' className='back-link'><ArrowLeft size={14}/>{t('back')}</Link><PageHead title={localized(initial.title,locale)||t('untitled')} description={`${t('revision')} ${initial.revision} · ${formatDate(initial.updatedAt,locale,true)}`} action={<><Badge status={article.status}/><Button variant='secondary' onClick={()=>setHistory(true)}><Clock3 size={14}/>{t('revisions')}</Button><a className='button secondary' target='_blank' rel='noopener noreferrer' href={`${applicationUrls.web}/${lang}/preview/${encodeURIComponent(article.id)}`}>{t('preview')}<ExternalIcon size={13}/></a></>}/>
- {failure&&<ErrorPanel error={failure}/>} {conflict&&<div className='callout section-spacing'><p>{t('conflict')}</p><Button className='small' variant='secondary' onClick={reload}>{t('reload')}</Button></div>}
- <div className='editor-tabs segment'>{editorTabs.map(item=><button key={item.id} type='button' data-mobile-only={'mobileOnly' in item}
-   className={tab===item.id?'active':''} aria-pressed={tab===item.id} onClick={()=>setTab(item.id)}>{t(item.label)}</button>)}</div>
- <div className='editor-grid' data-live-preview={livePreview}>
+ const updateDateMissing=storyDevelopmentVisible&&updates.some(update=>!update.occurredAt)
+ const autosaveEligible=canAutosaveDraft(initial,canEdit,processing,manualTakeover)
+ const canStartAutosave=autosaveEligible&&dirty&&!pending&&!serverChanged&&!conflict&&!action&&navigation.status!=='blocked'&&!updateDateMissing
+ const startAutosave=()=>{
+   if(!canStartAutosave||writeLock.current)return
+   writeLock.current=true
+   autosave.mutate({...structuredClone(article),revision:initial.revision})
+ }
+ // Don't retry a failed write in a loop. A newly edited snapshot or an explicit
+ // retry can attempt the latest revision after a non-conflict error.
+ useEffect(()=>{
+   if(autosave.isError&&!conflict&&autosave.variables&&JSON.stringify(articleFields(autosave.variables))!==draftFingerprint)autosave.reset()
+ },[draftFingerprint,autosave.isError,conflict])
+ useEffect(()=>{
+   if(!canStartAutosave||autosave.isError)return
+   const timer=window.setTimeout(startAutosave,articleAutosaveDelay)
+   return()=>window.clearTimeout(timer)
+ },[canStartAutosave,autosave.isError,draftFingerprint,initial.revision])
+ const autosaveState=conflict||serverChanged?'conflict':autosave.isPending?'saving':autosave.isError?'error':!autosaveEligible?'disabled':dirty?'waiting':'saved'
+ const splitPreview=wide&&livePreview
+ const primary=workflow.primary
+ const actionLabel=(value:ArticleAction)=>t(value==='rework'?'requestRework':value)
+ const beginAction=(value:ArticleAction)=>{
+   if(blocked||dirty)return
+   act.reset();save.reset();setSubmitError(null);setAction(value);setReleaseKind('');setNote('');setSchedule('');setPostizTargets(initial.status==='scheduled'?undefined:[]);setMoreActions(false)
+ }
+ const saveChanges=(submit:boolean)=>{
+   if(saveBlocked||!canEdit||!dirty||updateDateMissing||writeLock.current)return
+   writeLock.current=true
+   act.reset();autosave.reset();setSubmitError(null);save.mutate(submit);setMoreActions(false)
+ }
+ const reloadSaved=async()=>{
+   setReloading(true);setReloadError(null)
+   try{const saved=await reload();applySaved(saved);save.reset();act.reset();autosave.reset();setSubmitError(null);setAction(null)}
+   catch(error){setReloadError(error)}
+   finally{setReloading(false)}
+ }
+ // A clean workspace follows incoming server revisions; dirty text is never
+ // remounted or silently rebased. The original revision remains the save gate.
+ useEffect(()=>{
+   if(serverChanged&&!dirty&&!pending&&!action&&!conflict)applySaved(incoming)
+ },[serverChanged,incoming,dirty,pending,action,conflict])
+ const refreshedJobs=useRef(new Set<string>())
+ useEffect(()=>{
+   if(currentJob?.status!=='succeeded'||refreshedJobs.current.has(currentJob.id))return
+   refreshedJobs.current.add(currentJob.id)
+   void reload().catch(setReloadError)
+ },[currentJob?.id,currentJob?.status,reload])
+ const guidance:CopyKey=conflict||serverChanged?'conflict':processing&&manualTakeover?'articleManualEditing':processingUnknown?'articleProcessingCheck':processing?'articleProcessing':dirty?(primary==='saveAndSubmit'?'articleUnsaved':'articleSaveBeforeApproval'):primary==='submit'?'articleReadyForReview':primary==='approve'?'articleReadyForApproval':primary==='publish'?'articleAwaitingPublication':initial.status==='published'?'articleCurrentPublished':initial.status==='review'||initial.status==='approved'||initial.status==='scheduled'?'articleAwaitingReview':'articleReadOnly'
+ const backLabel=t(embedded?'articleWorkspaceBackToday':'back')
+ const backLink=<Link to={backTo} search={backSearch} className='back-link' aria-label={backLabel} title={backLabel}><ArrowLeft size={15}/><span>{backLabel}</span></Link>
+ const compactTabs={ru:{sources:'Источники',text:'Текст',media:'Медиа и настройки',story:t('storyDevelopment')},kk:{sources:'Дереккөздер',text:'Мәтін',media:'Медиа және баптаулар',story:t('storyDevelopment')},en:{sources:'Sources',text:'Copy',media:'Media & settings',story:t('storyDevelopment')}}[locale]
+ const revisionLabel=`${t('revision')} ${initial.revision} · ${formatDate(initial.updatedAt,locale,true)}`
+ const headerActions=<><Badge status={initial.status}/><Button variant='secondary' className='article-version-action' aria-label={t('revisions')} title={t('revisions')} onClick={()=>setHistory(true)}><Clock3 size={15}/><span>{t('revisions')}</span></Button><a className='button secondary article-version-action' aria-label={t('savedStaffPreview')} title={t('savedStaffPreview')} target='_blank' rel='noopener noreferrer' href={`${applicationUrls.web}/${lang}/preview/${encodeURIComponent(article.id)}`}><ExternalIcon size={14}/><span>{t('savedStaffPreview')}</span></a></>
+ return <>{embedded?<header className='article-workspace-compact-head'>{backLink}<small className='muted'>{revisionLabel}</small><div className='page-actions'>{headerActions}</div></header>:<>{backLink}<PageHead title={localized(initial.title,locale)||t('untitled')} description={revisionLabel} action={headerActions}/></>}
+ {submitError!=null&&<p role='status' className='callout section-spacing'>{t('articleSavedSubmitFailed')}</p>}
+ {failure!=null&&<ErrorPanel error={failure}/>} {(conflict||(serverChanged&&(dirty||action)))&&<div className='callout section-spacing'><p>{t('conflict')}</p><Button className='small' variant='secondary' disabled={pending} onClick={()=>void reloadSaved()}>{t('reload')}</Button></div>}
+ <div className='editor-tabs segment'>{editorTabs.filter(item=>storyDevelopmentVisible||item.id!=='story').map(item=><button key={item.id} type='button' data-mobile-only={'mobileOnly' in item}
+   className={tab===item.id?'active':''} aria-label={t(item.label)} aria-pressed={tab===item.id} onClick={()=>setTab(item.id)}>{embedded?compactTabs[item.id]:t(item.label)}</button>)}</div>
+ <div className='editor-grid' data-live-preview={splitPreview}>
  <aside className='editor-side' data-visible={tab==='sources'}>
-   <ArticleSources sources={article.sources ?? []} disabled={!canEdit} onChange={sources=>update('sources',sources)}/>
+   <ArticleSources sources={article.sources ?? []} disabled={editDisabled} onChange={sources=>update('sources',sources)}/>
    <ArticleReviewNotes notes={article.reviewNotes} locale={locale} ecosystem={article.layer==='eco'}/>
    <ArticleResearch articleId={article.id} opportunityIds={article.opportunityIds} researchBrief={article.researchBrief}/>
  </aside>
@@ -137,30 +265,70 @@ function ArticleEditorForm({initial,reload,lang,setLang,tab,setTab,livePreview,t
        </li>
      })}</ul>
    </section>}
-   <div className={livePreview?'article-editor-split':undefined}>
+   <div className={splitPreview?'article-editor-split':undefined}>
      {storyTab ? <div className='form-stack'>
        {canPublishArticle(user, initial) && <ArticleFollowUp article={initial} disabled={pending}/>}
-       <ArticleStoryFields guide={article.actionGuide} updates={updates} language={lang} disabled={!canEdit||pending}
+       <ArticleStoryFields guide={article.actionGuide} updates={updates} language={lang} disabled={editDisabled}
          onGuideChange={guide=>update('actionGuide',guide)} onUpdatesChange={items=>update('storyUpdates',items)}/>
      </div>
-     : <div className='form-stack'>
-       <Field label={t('title')}><textarea disabled={!canEdit} className='editor-title' value={article.title?.[lang]||''} onChange={e=>updateText('title',e.target.value)}/></Field>
-       <Field label={t('lead')}><textarea disabled={!canEdit} value={article.lead?.[lang]||''} onChange={e=>updateText('lead',e.target.value)}/></Field>
-       <ArticleBodyField disabled={!canEdit} language={lang} value={article.body?.[lang]||''} onChange={value=>updateText('body',value)}/>
-       <Field label={t('summary')}><textarea disabled={!canEdit} value={article.summary?.[lang]||''} onChange={e=>updateText('summary',e.target.value)}/></Field>
-       <Field label={t('actions')}><textarea disabled={!canEdit} value={article.actions?.[lang]||''} onChange={e=>updateText('actions',e.target.value)}/></Field>
-     </div>}
-     {livePreview&&<ArticleLivePreview article={article} language={lang} label={t('livePreview')} publicWebsite={applicationUrls.web}/>}
+     : <VisualArticleFields article={article} language={lang} disabled={editDisabled} onTextChange={updateText}
+       onMediaChange={value=>{setMedia(value);update('media',value)}} onMediaFocus={()=>{
+         if(embedded||window.matchMedia('(max-width:1000px)').matches)setTab('media')
+         window.requestAnimationFrame(()=>mediaPanel.current?.scrollIntoView({block:'start'}))
+       }}/>}
+     {splitPreview&&<ArticleLivePreview article={article} language={lang} label={t('livePreview')} publicWebsite={applicationUrls.web}/>}
    </div>
  </section>
- <aside className='editor-side editor-media' data-visible={tab==='media'}><section className='panel'><h2>{t('media')}</h2><ArticleCoverPreview media={media} photo={cover} language={locale}/><div className='form-stack'><Field label={t('credit')}><input disabled={!canEdit} value={media.credit} onChange={e=>{const next={...media,credit:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('rights')} hint={t('rightsHint')}><input disabled={!canEdit} value={media.rights} onChange={e=>{const next={...media,rights:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('caption')}><input disabled={!canEdit} value={media.caption} onChange={e=>{const next={...media,caption:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('upload')} hint={t('uploadHint')}><input className='upload-input' type='file' accept='image/jpeg,image/png,image/webp,image/gif' disabled={!canEdit||!media.credit.trim()||!media.rights.trim()||upload.isPending} onChange={e=>{const file=e.target.files?.[0];if(file)upload.mutate(file)}}/></Field>{upload.error&&<ErrorPanel error={upload.error}/>}</div></section>
+ <aside ref={mediaPanel} className='editor-side editor-media' data-visible={tab==='media'}><section className='panel'><h2>{t('media')}</h2><ArticleCoverPreview media={media} photo={cover} language={locale}/><div className='form-stack'><Field label={t('credit')}><input disabled={editDisabled} value={media.credit} onChange={e=>{const next={...media,credit:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('rights')} hint={t('rightsHint')}><input disabled={editDisabled} value={media.rights} onChange={e=>{const next={...media,rights:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('caption')}><input disabled={editDisabled} value={media.caption} onChange={e=>{const next={...media,caption:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('upload')} hint={t('uploadHint')}><input className='upload-input' type='file' accept='image/jpeg,image/png,image/webp,image/gif' disabled={editDisabled||!media.credit.trim()||!media.rights.trim()||upload.isPending} onChange={e=>{const file=e.target.files?.[0];if(file)upload.mutate(file)}}/></Field>{upload.error&&<ErrorPanel error={upload.error}/>}</div></section>
  <ArticlePhotosPanel photos={article.photos ?? []} cover={cover} language={locale}
-   disabled={!canEdit || pending} onChange={photos=>update('photos',photos)}/>
- <section className='panel'><h2>{t('settings')}</h2><div className='form-stack'><Field label={t('layer')}><select disabled={!canEdit} value={article.layer} onChange={e=>update('layer',e.target.value)}><option value='world'>{t('world')}</option><option value='eco'>{t('eco')}</option></select></Field><Field label={t('topic')}><select disabled={!canEdit} value={article.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option>{categories.data?.items.map(c=><option key={c.id} value={c.id}>{localized(c.name,locale)}</option>)}</select></Field><Field label={t('author')}><select disabled={!canEdit} value={article.authorId} onChange={e=>update('authorId',e.target.value)}><option value=''>{t('select')}</option>{authors.data?.items.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field><Field label={t('editor')}><select disabled={!canEdit} value={(article as Article&{editorId?:string}).editorId||''} onChange={e=>update('editorId',e.target.value)}><option value=''>{t('select')}</option>{staff.data?.items.filter(u=>u.roles.includes('chief_editor')||(u.roles.includes('editor')&&u.verticals.includes(article.categoryId))).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></Field><Field label={t('region')}><input disabled={!canEdit} value={article.region} onChange={e=>update('region',e.target.value)}/></Field><Field label={t('tags')}><input disabled={!canEdit} value={article.tags?.join(', ')||''} onChange={e=>update('tags',csv(e.target.value))}/></Field><Field label={t('slug')} hint={initial.storySlug?t('storySlugLocked'):undefined}><input disabled={!canEdit||!!initial.storySlug} value={article.slug} onChange={e=>update('slug',e.target.value)}/></Field></div></section></aside></div>
+   disabled={editDisabled} onChange={photos=>update('photos',photos)}/>
+ <section className='panel'><h2>{t('settings')}</h2><div className='form-stack'><Field label={t('layer')}><select disabled={editDisabled} value={article.layer} onChange={e=>update('layer',e.target.value)}><option value='world'>{t('world')}</option><option value='eco'>{t('eco')}</option></select></Field><Field label={t('topic')}><select disabled={editDisabled} value={article.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option>{categories.data?.items.map(c=><option key={c.id} value={c.id}>{localized(c.name,locale)}</option>)}</select></Field><Field label={t('author')}><select disabled={editDisabled} value={article.authorId} onChange={e=>update('authorId',e.target.value)}><option value=''>{t('select')}</option>{authors.data?.items.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field><Field label={t('editor')}><select disabled={editDisabled} value={(article as Article&{editorId?:string}).editorId||''} onChange={e=>update('editorId',e.target.value)}><option value=''>{t('select')}</option>{staff.data?.items.filter(u=>u.roles.includes('chief_editor')||(u.roles.includes('editor')&&u.verticals.includes(article.categoryId))).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></Field><Field label={t('region')}><input disabled={editDisabled} value={article.region} onChange={e=>update('region',e.target.value)}/></Field><Field label={t('tags')}><input disabled={editDisabled} value={article.tags?.join(', ')||''} onChange={e=>update('tags',csv(e.target.value))}/></Field><Field label={t('slug')} hint={initial.storySlug?t('storySlugLocked'):undefined}><input disabled={editDisabled||!!initial.storySlug} value={article.slug} onChange={e=>update('slug',e.target.value)}/></Field></div></section></aside></div>
  {(canEdit||user.roles.includes('admin'))&&<PostizDeliveries articleId={initial.id}/>}
- <footer className='editor-controls'><div><Button disabled={!canEdit||!dirty||pending||updateDateMissing} aria-describedby={updateDateMissing?'story-update-date-required':undefined} onClick={()=>save.mutate()}><Save size={14}/>{save.isPending?t('saving'):t('save')}</Button>{save.isSuccess&&!dirty&&<SavedIndicator/>}{uploaded&&dirty&&<small className='muted'>{t('save')}</small>}{updateDateMissing&&<small id='story-update-date-required' className='muted'>{t('storyUpdateDateRequired')}</small>}</div><div className='editor-action-list'>{permitted.map(a=><Button key={a} variant={a==='reject'||a==='unpublish'?'danger':'secondary'} disabled={dirty||pending} onClick={()=>{setAction(a);setNote('');setSchedule('');setPostizTargets(initial.status==='scheduled'?undefined:[])}}>{t(a==='rework'?'requestRework':a)}</Button>)}</div></footer>
- {history&&<RevisionCompare article={article} onClose={()=>setHistory(false)}/>} {action&&<Modal title={t(action==='rework'?'requestRework':action)} onClose={()=>setAction(null)}><form className='form-stack' onSubmit={e=>{e.preventDefault();act.mutate()}}>{(action==='publish'||action==='schedule')&&<PublicationPostizOptions article={initial} value={postizTargets} onChange={setPostizTargets}/>}
- {action==='schedule'&&<Field label={t('scheduledAt')} hint={t('scheduleHint')}><input required type='datetime-local' min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} value={schedule} onChange={e=>setSchedule(e.target.value)}/></Field>}<Field label={t((action==='publish'||action==='schedule')&&initial.publishedRevision?'correctionNote':'note')} hint={(action==='publish'||action==='schedule')&&initial.publishedRevision?t('correctionHelp'):undefined}><textarea required={action==='rework'||action==='reject'} value={note} placeholder={t('noteHint')} onChange={e=>setNote(e.target.value)}/></Field>{act.error&&<ErrorPanel error={act.error}/>}<div className='form-actions'><Button variant='secondary' type='button' onClick={()=>setAction(null)}>{t('cancel')}</Button><Button disabled={act.isPending}>{t(action==='rework'?'requestRework':action)}</Button></div></form></Modal>}</>
+ <footer className='editor-controls article-workspace-controls'>
+   <div className='article-workspace-status' data-guidance={guidance}>
+     <strong>{t('articleNextStep')}</strong>
+     <p aria-live='polite'>{t(guidance)}</p>
+     <small role='status' data-testid='article-autosave-status' data-state={autosaveState} className='article-autosave-status'>
+       {t(({waiting:'articleAutosaveWaiting',saving:'articleAutosaving',saved:'articleAutosaved',error:'articleAutosaveFailed',conflict:'articleAutosaveConflict',disabled:'articleAutosaveDisabled'} as const)[autosaveState])}
+     </small>
+     {updateDateMissing&&<small id='story-update-date-required' className='muted'>{t('storyUpdateDateRequired')}</small>}
+     {save.isSuccess&&!dirty&&submitError==null&&<SavedIndicator/>}
+   </div>
+   <div className='article-workspace-actions'>
+     {autosaveState==='error'&&canStartAutosave&&<Button type='button' variant='secondary' onClick={()=>{autosave.reset();startAutosave()}}>{t('articleAutosaveRetry')}</Button>}
+     {processing&&jobs.error&&<Button type='button' variant='secondary' disabled={jobs.isFetching||pending} onClick={()=>void jobs.refetch()}>{t('articleRetryProcessing')}</Button>}
+     {processing&&canEdit&&!manualTakeover&&<Button type='button' variant='secondary' disabled={pending||serverChanged||conflict} onClick={()=>setConfirmTakeover(true)}>{t('articleManualTakeover')}</Button>}
+     {workflow.secondary.length>0&&<div className='article-more-actions'>
+       <Button type='button' variant='secondary' aria-expanded={moreActions} aria-controls='article-action-menu' onClick={()=>setMoreActions(value=>!value)}>{t('articleMoreActions')}<ChevronDown size={14}/></Button>
+       {moreActions&&<div className='article-action-menu' id='article-action-menu'>
+         {workflow.secondary.map(value=><Button key={value} type='button' variant={value==='reject'||value==='unpublish'?'danger':'secondary'}
+           disabled={dirty||blocked} onClick={()=>beginAction(value)}>{actionLabel(value)}</Button>)}
+       </div>}
+     </div>}
+     {primary==='save'||primary==='saveAndSubmit'
+       ? <Button type='button' disabled={saveBlocked||updateDateMissing} aria-describedby={updateDateMissing?'story-update-date-required':undefined} onClick={()=>saveChanges(primary==='saveAndSubmit')}>
+           <Save size={14}/>{save.isPending?t('saving'):t(primary==='save'?'save':'articleSaveAndSubmit')}
+         </Button>
+       : primary&&<Button type='button' disabled={blocked} onClick={()=>beginAction(primary)}>{actionLabel(primary)}</Button>}
+     {!embedded&&!dirty&&canEdit&&primary!=='save'&&primary!=='saveAndSubmit'&&<Button type='button' variant='ghost' disabled>{t('save')}</Button>}
+   </div>
+ </footer>
+ {confirmTakeover&&<Modal title={t('articleManualTakeover')} onClose={()=>setConfirmTakeover(false)}>
+   <p>{t('articleManualTakeoverConfirm')}</p>
+   <div className='form-actions'>
+     <Button type='button' variant='secondary' onClick={()=>setConfirmTakeover(false)}>{t('cancel')}</Button>
+     <Button type='button' disabled={!processing||!canEdit||pending||serverChanged||conflict} onClick={()=>{setManualTakeover(true);setConfirmTakeover(false)}}>{t('articleManualTakeover')}</Button>
+   </div>
+ </Modal>}
+ {navigation.status==='blocked'&&<Modal title={t('articleUnsavedDialogTitle')} onClose={navigation.reset} disablePointerDismissal>
+   <p className='panel-description'>{t(autosave.isPending?'articleNavigationSaving':dirty?'articleUnsavedDialogBody':'articleNavigationSaved')}</p>
+   <div className='form-actions'><Button type='button' variant='secondary' onClick={navigation.reset}>{t('articleStay')}</Button><Button type='button' variant='danger' onClick={navigation.proceed}>{t('articleLeaveWithoutSaving')}</Button></div>
+ </Modal>}
+ {!wide&&livePreview&&<Modal title={t('livePreview')} onClose={togglePreview} wide>
+   <ArticleLivePreview article={article} language={lang} label={t('livePreview')} publicWebsite={applicationUrls.web}/>
+ </Modal>}
+ {history&&<RevisionCompare article={article} onClose={()=>setHistory(false)}/>} {action&&<Modal title={t(action==='rework'?'requestRework':action)} onClose={()=>setAction(null)}><form className='form-stack' onSubmit={e=>{e.preventDefault();if(!blocked&&!dirty&&!writeLock.current&&(primary===action||workflow.secondary.includes(action))){writeLock.current=true;act.mutate()}}}>{(action==='publish'||action==='schedule')&&<PublicationPostizOptions article={initial} value={postizTargets} onChange={setPostizTargets}/>}
+ {action==='schedule'&&<Field label={t('scheduledAt')} hint={t('scheduleHint')}><input required type='datetime-local' min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} value={schedule} onChange={e=>setSchedule(e.target.value)}/></Field>}<ReleaseKindField visible={releaseChoice} withdrawal={action==='unpublish'} value={releaseKind} onChange={setReleaseKind}/><Field label={t((action==='publish'||action==='schedule')&&initial.publishedRevision?'correctionNote':'note')} hint={(action==='publish'||action==='schedule')&&initial.publishedRevision?t('correctionHelp'):undefined}><textarea required={releaseChoice||action==='rework'||action==='reject'} value={note} placeholder={t('noteHint')} onChange={e=>setNote(e.target.value)}/></Field>{act.error&&<ErrorPanel error={act.error}/>} {serverChanged&&<p className='callout'>{t('conflict')}</p>}<div className='form-actions'><Button variant='secondary' type='button' onClick={()=>setAction(null)}>{t('cancel')}</Button><Button disabled={blocked||dirty||!(primary===action||workflow.secondary.includes(action))}>{actionLabel(action)}</Button></div></form></Modal>}</>
 }
 
 

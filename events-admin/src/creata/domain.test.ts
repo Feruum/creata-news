@@ -74,8 +74,15 @@ describe('shared display and forms', () => {
   test('article saves include story content and explicit removals', () => {
     const actionGuide = { audience: { ...emptyText(), ru: 'Студенты' }, steps: { ...emptyText(), ru: 'Подайте заявку' }, sourceUrl: 'https://example.org/guide' }
     const storyUpdates = [{ id: 'update-one', occurredAt: '2026-11-13T22:20:00Z', title: emptyText(), body: emptyText(), sourceUrl: '' }]
-    expect(articleFields({ ...article, actionGuide, storyUpdates })).toMatchObject({ actionGuide, storyUpdates })
-    expect(articleFields(article)).toMatchObject({ actionGuide: null, storyUpdates: [] })
+    expect(articleFields({ ...article, actionGuide, storyUpdates }, true)).toMatchObject({ actionGuide, storyUpdates })
+    expect(articleFields(article, true)).toMatchObject({ actionGuide: null, storyUpdates: [] })
+  })
+  test('hidden story fields are omitted from normal article saves, not cleared', () => {
+    const fields = articleFields({ ...article, actions: { ...emptyText(), ru: 'Скрытая инструкция' } })
+    expect(fields).not.toHaveProperty('actions')
+    expect(fields).not.toHaveProperty('actionGuide')
+    expect(fields).not.toHaveProperty('storyUpdates')
+    expect(fields).toHaveProperty('body')
   })
   test('article saves distinguish removing every photo from omitting photo changes', () => {
     const photos = [{

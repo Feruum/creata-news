@@ -12,9 +12,13 @@ test('a founder revises a launch and an editor publishes it from the review queu
   try {
     await publicPage.goto(`${web}/ru/launches`)
     await publicPage.getByRole('link', { name: 'Подать запуск' }).click()
+    const signedIn = publicPage.waitForResponse(async response => response.url().endsWith('/auth/me') && response.ok() && !!(await response.json()).user)
     await publicPage.getByRole('button', { name: 'Local development sign-in' }).click()
+    if (!(await (await signedIn).json()).user.interestsOnboarded) {
+      await publicPage.getByRole('dialog', { name: 'Добро пожаловать в Creata' }).getByRole('button', { name: 'Пропустить пока' }).click()
+    }
     const submissions = publicPage.getByRole('region', { name: 'Мои заявки на запуск' })
-    await submissions.getByRole('button', { name: 'Подать запуск' }).click()
+    await expect(submissions.getByLabel('Название продукта')).toBeVisible()
     await submissions.getByLabel('Название продукта').fill(name)
     await submissions.getByLabel('Ссылка на продукт').fill('https://example.org/startup')
     await submissions.getByLabel('Дата запуска').fill('2026-11-23')

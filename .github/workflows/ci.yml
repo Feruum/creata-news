@@ -41,5 +41,9 @@ jobs:
           include-hidden-files: true
           path: |
             .runtime/screenshots/
+            .runtime/prd-verify/**/report.json
+            .runtime/prd-verify/**/screenshots/
+            .runtime/prd-verify/**/public-test-results/
+            .runtime/prd-verify/**/editorial-test-results/
             creatanews/test-results/
             events-admin/test-results/

@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 func newJob(kind string, payload Doc) Doc {
@@ -29,6 +32,8 @@ func (s *Server) jobRoutes() {
 	s.handle("POST "+base+"/admin/sources", s.sourceEdit)
 	s.handle("PATCH "+base+"/admin/sources/{id}", s.sourceEdit)
 	s.handle("POST "+base+"/admin/sources/{id}/{action}", s.sourceAction)
+	s.handle("GET "+base+"/admin/source-discovery", s.sourceDiscoveryList)
+	s.handle("POST "+base+"/admin/source-discovery/{id}/{decision}", s.sourceDiscoveryDecision)
 	for _, p := range []string{"jobs", "runs"} {
 		s.handle("GET "+base+"/admin/"+p, s.jobsList)
 	}
@@ -40,6 +45,10 @@ func (s *Server) jobRoutes() {
 	s.handle("GET "+base+"/internal/ai-config", s.aiConfig)
 	s.handle("POST "+base+"/internal/ai/reserve", s.reserveAI)
 	s.handle("POST "+base+"/internal/ai/commit", s.commitAI)
+	s.handle("POST "+base+"/internal/ai/{id}/{action}", s.aiHandoff)
+	s.handle("GET "+base+"/internal/ai/{id}/{action}", s.aiHandoff)
+	s.handle("GET "+base+"/internal/ai/requests/{id}", s.aiRequestLookup)
+	s.handle("POST "+base+"/admin/jobs/{id}/reconcile-ai", s.reconcileAI)
 }
 func (s *Server) sourceEdit(w http.ResponseWriter, r *http.Request) error {
 	u, e := s.require(r, true)
@@ -61,12 +70,30 @@ func (s *Server) sourceEdit(w http.ResponseWriter, r *http.Request) error {
 				return e
 			}
 		} else {
-			out = Doc{"id": id(), "type": "rss", "locale": "ru", "topics": []any{}, "intervalMinutes": 60, "active": false, "createdAt": now()}
+			out = Doc{"id": id(), "type": "rss", "locale": "ru", "topics": []any{}, "intervalMinutes": 60, "active": false, "createdAt": now(), "trust": "unreviewed", "region": ""}
 		}
-		for _, k := range []string{"name", "type", "url", "locale", "topics", "intervalMinutes", "active"} {
+		previous := clone(out)
+		for _, k := range []string{"name", "type", "url", "locale", "topics", "intervalMinutes", "active", "trust", "region"} {
 			if v, ok := d[k]; ok {
 				out[k] = v
 			}
+		}
+		if _, exists := out["trust"]; !exists {
+			out["trust"] = "unreviewed"
+		}
+		if _, exists := out["region"]; !exists {
+			out["region"] = ""
+		}
+		region, ok := out["region"].(string)
+		if !ok || utf8.RuneCountInString(strings.TrimSpace(region)) > 100 {
+			return errStatus(400, "Invalid source region")
+		}
+		out["region"] = strings.TrimSpace(region)
+		if !has([]string{"unreviewed", "trusted", "restricted"}, str(out["trust"])) {
+			return errStatus(400, "Invalid source trust")
+		}
+		if str(out["trust"]) == "restricted" && boolean(out["active"]) {
+			return errStatus(400, "Restricted sources must be inactive")
 		}
 		if !has([]string{"rss", "website", "telegram"}, str(out["type"])) || !has([]string{"ru", "kk", "en"}, str(out["locale"])) {
 			return errStatus(400, "Invalid source type or language")
@@ -86,10 +113,18 @@ func (s *Server) sourceEdit(w http.ResponseWriter, r *http.Request) error {
 			return errStatus(400, "Source interval must be 15–1440 minutes")
 		}
 		out["url"] = normalized
-		out["nextRunAt"] = now()
+		changed := sourceCollectionChanged(previous, out)
+		if changed || str(out["nextRunAt"]) == "" {
+			out["nextRunAt"] = now()
+		}
 		out["updatedAt"] = now()
 		if e = t.Put(r.Context(), "source", out); e != nil {
 			return e
+		}
+		if r.Method == "PATCH" && changed {
+			if e = cancelSupersededSourceJobs(t, r.Context(), str(out["id"])); e != nil {
+				return e
+			}
 		}
 		return t.Audit(r.Context(), u, "source.save", str(out["id"]), nil)
 	})
@@ -99,6 +134,36 @@ func (s *Server) sourceEdit(w http.ResponseWriter, r *http.Request) error {
 	respond(w, 200, out)
 	return nil
 }
+func sourceCollectionChanged(previous, updated Doc) bool {
+	for _, field := range []string{"type", "url", "locale", "topics", "intervalMinutes", "active"} {
+		if !reflect.DeepEqual(previous[field], updated[field]) {
+			return true
+		}
+	}
+	trust := func(source Doc) string {
+		if value := str(source["trust"]); value != "" {
+			return value
+		}
+		return "unreviewed"
+	}
+	return trust(previous) != trust(updated) ||
+		strings.TrimSpace(str(previous["region"])) != strings.TrimSpace(str(updated["region"]))
+}
+
+func cancelSupersededSourceJobs(t *Tx, ctx context.Context, sourceID string) error {
+	_, err := t.Exec(ctx, `
+		UPDATE creata_records
+		SET data = (data - 'leaseToken' - 'leaseUntil' - 'retryAt') || jsonb_build_object(
+			'status', 'cancelled', 'sourceConfigurationChanged', true,
+			'error', 'Source configuration changed; create a new run',
+			'updatedAt', $2::text, 'finishedAt', $2::text
+		), updated_at = now()
+		WHERE kind = 'job' AND data->>'kind' IN ('collect', 'check')
+		AND data->>'status' IN ('queued', 'running')
+		AND data #>> '{payload,source,id}' = $1`, sourceID, now())
+	return err
+}
+
 func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request) error {
 	u, e := s.require(r, true)
 	if e != nil {
@@ -116,6 +181,9 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request) error {
 		src, e := t.Get(r.Context(), "source", r.PathValue("id"))
 		if e != nil {
 			return e
+		}
+		if s.Config.p0Release() && str(src["trust"]) == "restricted" {
+			return errStatus(403, "Restricted source")
 		}
 		kind := "collect"
 		if action == "check" {
@@ -160,7 +228,7 @@ func (s *Server) jobsList(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := []Doc{}
 	for _, j := range items {
-		if strings.HasSuffix(r.URL.Path, "/runs") && str(j["kind"]) != "collect" && str(j["kind"]) != "check" {
+		if strings.HasSuffix(r.URL.Path, "/runs") && !has([]string{"collect", "check", sourceDiscoveryJob}, str(j["kind"])) {
 			continue
 		}
 		c := clone(j)
@@ -169,6 +237,16 @@ func (s *Server) jobsList(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond(w, 200, Doc{"items": out})
 	return nil
+}
+func resetStoppedJob(j Doc) {
+	j["status"] = "queued"
+	j["attempts"] = 0
+	delete(j, "error")
+	delete(j, "errorClass")
+	delete(j, "finishedAt")
+	delete(j, "leaseToken")
+	delete(j, "retryAt")
+	j["updatedAt"] = now()
 }
 func (s *Server) jobAction(w http.ResponseWriter, r *http.Request) error {
 	u, e := s.require(r, true)
@@ -193,14 +271,42 @@ func (s *Server) jobAction(w http.ResponseWriter, r *http.Request) error {
 		}
 		switch r.PathValue("action") {
 		case "retry":
+			if str(j["kind"]) == sourceDiscoveryJob {
+				if !s.Config.SourceDiscoveryEnabled {
+					return errStatus(409, "Source discovery is disabled")
+				}
+				pending, err := sourceDiscoveryPending(t, r.Context(), str(j["id"]))
+				if err != nil {
+					return err
+				}
+				if pending {
+					return errStatus(409, "Source discovery is already queued or running")
+				}
+			}
+			if boolean(j["sourceConfigurationChanged"]) {
+				return errStatus(409, "Source configuration changed; create a new run")
+			}
+			if has([]string{"collect", "check"}, str(j["kind"])) {
+				snapshot := object(object(j["payload"])["source"])
+				current, err := t.Get(r.Context(), "source", str(snapshot["id"]))
+				if err != nil {
+					return err
+				}
+				if sourceCollectionChanged(snapshot, current) {
+					return errStatus(409, "Source configuration changed; create a new run")
+				}
+			}
 			if !has([]string{"failed", "not_configured", "cancelled"}, str(j["status"])) {
 				return errStatus(409, "Only stopped jobs can be retried")
 			}
-			j["status"] = "queued"
-			j["attempts"] = 0
-			delete(j, "error")
-			delete(j, "leaseToken")
-			delete(j, "retryAt")
+			unresolved, err := aiUnresolved(t, r.Context(), str(j["id"]))
+			if err != nil {
+				return err
+			}
+			if unresolved != "" || boolean(j["requiresAIReconciliation"]) {
+				return errStatus(409, "Paid AI handoff requires reconciliation before retry")
+			}
+			resetStoppedJob(j)
 		case "cancel":
 			if str(j["status"]) != "queued" {
 				return errStatus(409, "Only queued jobs can be cancelled")
@@ -251,19 +357,51 @@ func (s *Server) claimJob(w http.ResponseWriter, r *http.Request) error {
 		}
 		rows.Close()
 		for _, j := range jobs {
+			if str(j["kind"]) == sourceDiscoveryJob && (!s.Config.SourceDiscoveryEnabled || !boolean(d["sourceDiscovery"])) {
+				continue
+			}
 			if len(array(d["kinds"])) > 0 && !has(d["kinds"], str(j["kind"])) {
 				continue
 			}
 			if parseTime(j["retryAt"]).After(time.Now()) {
 				continue
 			}
+			unresolved, err := aiUnresolved(t, r.Context(), str(j["id"]))
+			if err != nil {
+				return err
+			}
+			if unresolved != "" {
+				markAIBlocked(j, unresolved)
+				if err = t.Put(r.Context(), "job", j); err != nil {
+					return err
+				}
+				continue
+			}
 			if integer(j["attempts"]) >= 3 {
 				j["status"] = "failed"
 				j["error"] = "Retry limit reached after abandoned job"
+				j["errorClass"] = "unknown"
+				j["finishedAt"] = now()
 				if e = t.Put(r.Context(), "job", j); e != nil {
 					return e
 				}
 				continue
+			}
+			if s.Config.p0Release() && has([]string{"collect", "check"}, str(j["kind"])) {
+				sourceID := str(object(object(j["payload"])["source"])["id"])
+				current, err := t.Get(r.Context(), "source", sourceID)
+				if err != nil {
+					return err
+				}
+				if str(current["trust"]) == "restricted" {
+					j["status"] = "failed"
+					j["error"] = "Restricted source"
+					j["updatedAt"] = now()
+					if err = t.Put(r.Context(), "job", j); err != nil {
+						return err
+					}
+					continue
+				}
 			}
 			j["status"] = "running"
 			j["workerId"] = d["workerId"]
@@ -271,8 +409,8 @@ func (s *Server) claimJob(w http.ResponseWriter, r *http.Request) error {
 			j["leaseUntil"] = time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339Nano)
 			j["attempts"] = integer(j["attempts"]) + 1
 			j["updatedAt"] = now()
-			if object(j["payload"])["opportunities"] == nil {
-				if e = attachJobOpportunities(t, r.Context(), j); e != nil {
+			if str(j["kind"]) != sourceDiscoveryJob && (object(j["payload"])["opportunities"] == nil || s.Config.p0Release()) {
+				if e = attachJobOpportunities(t, r.Context(), j, s.Config.p0Release()); e != nil {
 					return e
 				}
 			}
@@ -287,11 +425,58 @@ func (s *Server) claimJob(w http.ResponseWriter, r *http.Request) error {
 	respond(w, 200, Doc{"job": found})
 	return nil
 }
+
+// Collection bodies may contain a complete RSS/HTML batch. Only authenticated
+// worker completions for a collection/check job get the higher limit.
+const collectionCompletionLimit = 24 << 20
+
+func (s *Server) decodeJobUpdate(w http.ResponseWriter, r *http.Request) (Doc, error) {
+	if r.PathValue("action") != "complete" {
+		return decode(r)
+	}
+	job, err := s.Store.Get(r.Context(), "job", r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if !has([]string{"collect", "check"}, str(job["kind"])) {
+		return decode(r)
+	}
+	body := http.MaxBytesReader(w, r.Body, collectionCompletionLimit)
+	defer body.Close()
+	raw, err := io.ReadAll(body)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return nil, errStatus(413, "Collection result exceeds size limit")
+	}
+	var result Doc
+	if err != nil || json.Unmarshal(raw, &result) != nil || result == nil {
+		return nil, errStatus(400, "Invalid JSON request")
+	}
+	return result, nil
+}
+
+func summarizeCollectionResult(result Doc) Doc {
+	items := array(result["items"])
+	summaries := make([]any, 0, len(items))
+	for _, raw := range items {
+		item := object(raw)
+		summary := Doc{}
+		for _, field := range []string{"url", "title", "locale", "publishedAt", "author", "externalId"} {
+			if value, ok := item[field]; ok {
+				summary[field] = value
+			}
+		}
+		summaries = append(summaries, summary)
+	}
+	result["items"] = summaries
+	return result
+}
+
 func (s *Server) finishJob(w http.ResponseWriter, r *http.Request) error {
 	if e := s.service(r, "worker"); e != nil {
 		return e
 	}
-	d, e := decode(r)
+	d, e := s.decodeJobUpdate(w, r)
 	if e != nil {
 		return e
 	}
@@ -328,14 +513,35 @@ func (s *Server) finishJob(w http.ResponseWriter, r *http.Request) error {
 		case "fail":
 			j["error"] = str(d["error"])
 			j["status"] = "failed"
+			class := str(d["errorClass"])
+			if !has([]string{"not_configured", "budget", "provider", "validation", "transport", "unknown", "unknown_after_handoff"}, class) {
+				class = "unknown"
+			}
+			if boolean(d["notConfigured"]) {
+				class = "not_configured"
+			}
+			j["errorClass"] = class
+			unresolved, err := aiUnresolved(t, r.Context(), str(j["id"]))
+			if err != nil {
+				return err
+			}
+			if unresolved != "" {
+				markAIBlocked(j, unresolved)
+				break
+			}
 			if boolean(d["notConfigured"]) {
 				j["status"] = "not_configured"
 			} else if boolean(d["retryable"]) && integer(j["attempts"]) < 3 {
 				j["status"] = "queued"
 				j["retryAt"] = time.Now().Add(time.Duration(integer(j["attempts"])) * time.Minute).UTC().Format(time.RFC3339Nano)
 			}
+			if str(j["status"]) == "queued" {
+				delete(j, "finishedAt")
+			} else {
+				j["finishedAt"] = now()
+			}
 			src := object(object(j["payload"])["source"])
-			if str(src["id"]) != "" {
+			if str(j["kind"]) == "collect" && str(src["id"]) != "" {
 				if current, err := t.Get(r.Context(), "source", str(src["id"])); err == nil {
 					current["lastError"] = j["error"]
 					if e = t.Put(r.Context(), "source", current); e != nil {
@@ -344,11 +550,24 @@ func (s *Server) finishJob(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 		case "complete":
-			if e = s.applyJobResult(t, r.Context(), j, object(d["result"])); e != nil {
+			unresolved, err := aiUnresolved(t, r.Context(), str(j["id"]))
+			if err != nil {
+				return err
+			}
+			if unresolved != "" {
+				return errStatus(409, "Paid AI handoff requires reconciliation")
+			}
+			result := object(d["result"])
+			if e = s.applyJobResult(t, r.Context(), j, result); e != nil {
 				return e
 			}
+			if has([]string{"collect", "check"}, str(j["kind"])) {
+				result = summarizeCollectionResult(result)
+			}
 			j["status"] = "succeeded"
-			j["result"] = d["result"]
+			j["result"] = result
+			j["finishedAt"] = now()
+			delete(j, "errorClass")
 			delete(j, "error")
 		default:
 			return errStatus(400, "Unknown worker action")
@@ -365,10 +584,24 @@ func (s *Server) finishJob(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) applyJobResult(t *Tx, ctx context.Context, j, result Doc) error {
 	payload := object(j["payload"])
 	switch str(j["kind"]) {
+	case sourceDiscoveryJob:
+		return saveSourceCandidates(t, ctx, result)
 	case "collect", "check":
 		src := object(payload["source"])
+		if s.Config.p0Release() {
+			current, err := t.Get(ctx, "source", str(src["id"]))
+			if err != nil {
+				return err
+			}
+			if str(current["trust"]) == "restricted" {
+				return errStatus(403, "Restricted source")
+			}
+		}
 		if len(array(result["items"])) > 500 {
 			return errStatus(400, "Source returned too many items")
+		}
+		if str(j["kind"]) == "check" {
+			return nil
 		}
 		for _, raw := range array(result["items"]) {
 			item := object(raw)
@@ -408,6 +641,9 @@ func (s *Server) applyJobResult(t *Tx, ctx context.Context, j, result Doc) error
 			return errStatus(400, "Classification score must be 0–100")
 		}
 		for _, k := range []string{"categoryId", "region", "tags", "score", "reason", "entities", "facts"} {
+			if str(story["classificationSource"]) == "manual" && (k == "categoryId" || k == "region") {
+				continue
+			}
 			if v, ok := result[k]; ok {
 				story[k] = v
 			}
@@ -455,7 +691,7 @@ func (s *Server) applyJobResult(t *Tx, ctx context.Context, j, result Doc) error
 		} else if !has([]string{"writing", "rework"}, str(a["status"])) || str(a["activeAIJobId"]) != "" {
 			return errStatus(409, "This legacy AI job is no longer current")
 		}
-		if e = validateJobOpportunities(t, ctx, payload, result); e != nil {
+		if e = validateJobOpportunities(t, ctx, payload, result, s.Config.p0Release()); e != nil {
 			return e
 		}
 		if result["researchBrief"] != nil {
@@ -768,77 +1004,6 @@ func (s *Server) aiConfig(w http.ResponseWriter, r *http.Request) error {
 	respond(w, 200, ai)
 	return nil
 }
-func (s *Server) reserveAI(w http.ResponseWriter, r *http.Request) error {
-	if e := s.service(r, "worker"); e != nil {
-		return e
-	}
-	d, e := decode(r)
-	if e != nil {
-		return e
-	}
-	cost := number(d["estimatedCostUsd"])
-	if str(d["requestId"]) == "" || cost <= 0 {
-		return errStatus(400, "Request identifier and positive cost are required")
-	}
-	reservation := ""
-	e = s.Store.Write(r.Context(), func(t *Tx) error {
-		if e := t.QueryRow(r.Context(), "SELECT id FROM creata_ai_reservations WHERE request_id=$1", d["requestId"]).Scan(&reservation); e == nil {
-			return nil
-		}
-		settings, e := t.Get(r.Context(), "settings", "settings")
-		if e != nil {
-			return e
-		}
-		ai := object(settings["ai"])
-		key, _ := s.unseal(str(settings["_apiKeyEncrypted"]))
-		if str(ai["endpoint"]) == "" || str(ai["model"]) == "" || key == "" || number(ai["dailyBudgetUsd"]) <= 0 || number(ai["inputPricePerMillion"]) <= 0 || number(ai["outputPricePerMillion"]) <= 0 {
-			return errStatus(503, "AI is not configured")
-		}
-		var spent float64
-		if e = t.QueryRow(r.Context(), "SELECT COALESCE(sum(CASE WHEN committed THEN cost ELSE reserved END),0) FROM creata_ai_reservations WHERE day=CURRENT_DATE").Scan(&spent); e != nil {
-			return e
-		}
-		if spent+cost > number(ai["dailyBudgetUsd"]) {
-			return errStatus(429, "Daily AI budget exhausted")
-		}
-		reservation = id()
-		_, e = t.Exec(r.Context(), "INSERT INTO creata_ai_reservations(id,request_id,reserved) VALUES($1,$2,$3)", reservation, d["requestId"], cost)
-		return e
-	})
-	if e != nil {
-		return e
-	}
-	respond(w, 200, Doc{"reservationId": reservation})
-	return nil
-}
-func (s *Server) commitAI(w http.ResponseWriter, r *http.Request) error {
-	if e := s.service(r, "worker"); e != nil {
-		return e
-	}
-	d, e := decode(r)
-	if e != nil {
-		return e
-	}
-	if number(d["costUsd"]) < 0 {
-		return errStatus(400, "Invalid usage cost")
-	}
-	e = s.Store.Write(r.Context(), func(t *Tx) error {
-		var committed bool
-		if e := t.QueryRow(r.Context(), "SELECT committed FROM creata_ai_reservations WHERE id=$1 FOR UPDATE", d["reservationId"]).Scan(&committed); e != nil {
-			return errStatus(404, "Reservation not found")
-		}
-		if committed {
-			return nil
-		}
-		_, e := t.Exec(r.Context(), "UPDATE creata_ai_reservations SET cost=$2,input_tokens=$3,output_tokens=$4,committed=true WHERE id=$1", d["reservationId"], number(d["costUsd"]), integer(d["inputTokens"]), integer(d["outputTokens"]))
-		return e
-	})
-	if e != nil {
-		return e
-	}
-	respond(w, 200, Doc{"ok": true})
-	return nil
-}
 func (s *Server) Tick(ctx context.Context) error {
 	return s.Store.Write(ctx, func(t *Tx) error {
 		sources, e := t.List(ctx, "source")
@@ -846,7 +1011,7 @@ func (s *Server) Tick(ctx context.Context) error {
 			return e
 		}
 		for _, src := range sources {
-			if boolean(src["active"]) && !parseTime(src["nextRunAt"]).After(time.Now()) {
+			if boolean(src["active"]) && str(src["trust"]) != "restricted" && !parseTime(src["nextRunAt"]).After(time.Now()) {
 				if _, e = enqueueSource(t, ctx, src, "collect"); e != nil {
 					return e
 				}
@@ -865,7 +1030,10 @@ func (s *Server) Tick(ctx context.Context) error {
 			if str(a["status"]) == "scheduled" && !due.IsZero() && !due.After(time.Now()) && integer(a["approvedRevision"]) == integer(a["revision"]) {
 				e = validateEditor(t, ctx, a)
 				if e == nil {
-					e = publishable(a)
+					e = publishable(s.visibleArticle(a))
+				}
+				if e == nil && s.Config.p0Release() {
+					e = validateChiefApproval(t, ctx, a, true)
 				}
 				if e == nil {
 					e = t.validateStoryPermalink(ctx, a)
@@ -883,11 +1051,25 @@ func (s *Server) Tick(ctx context.Context) error {
 					a["reviewNotes"] = append(array(a["reviewNotes"]), e.Error())
 					a["status"] = "review"
 					delete(a, "approvedRevision")
+					clearApprovalProof(a)
 					if e = recordStage(t, ctx, a, from, Doc{"id": "scheduler"}); e != nil {
 						return e
 					}
-				} else if e = publishEditorial(t, ctx, a, str(a["publicationNote"])); e != nil {
-					return e
+				} else {
+					if s.Config.p0Release() {
+						previous, err := validateCorrection(ctx, t, a, Doc{"correctionKind": a["correctionKind"], "note": a["publicationNote"]})
+						if err != nil {
+							return err
+						}
+						if previous != nil {
+							if err = recallPublication(ctx, t, Doc{"id": a["scheduledBy"]}, previous, str(a["correctionKind"]), str(a["publicationNote"])); err != nil {
+								return err
+							}
+						}
+					}
+					if e = publishEditorial(t, ctx, a, str(a["publicationNote"]), s.Config.StoryDevelopmentEnabled); e != nil {
+						return e
+					}
 				}
 				if e = t.Put(ctx, "article", a); e != nil {
 					return e
@@ -910,6 +1092,9 @@ func (s *Server) RunScheduler(ctx context.Context) {
 	for {
 		if e := s.Tick(ctx); e != nil {
 			fmt.Printf("scheduler: %v\n", e)
+		}
+		if e := s.tickSourceDiscovery(ctx); e != nil {
+			fmt.Printf("source discovery scheduler: %v\n", e)
 		}
 		select {
 		case <-ctx.Done():

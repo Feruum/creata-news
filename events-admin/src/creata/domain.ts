@@ -1,4 +1,5 @@
 import type { Article, ArticleAction, LocalizedText, Locale, Settings, Source, User } from './types'
+import { storyDevelopmentVisible } from '@creata/contracts'
 export const emptyText = (): LocalizedText => ({ ru: '', kk: '', en: '' })
 export const localized = (text: LocalizedText | string | null | undefined, locale: Locale): string => typeof text === 'string' ? text : text?.[locale] || text?.ru || text?.en || text?.kk || ''
 export function canAccessStoryFollowUps(user: Pick<User, 'roles'> | null | undefined): boolean {
@@ -14,7 +15,8 @@ export function canPublishArticle(user: Pick<User, 'roles' | 'verticals'>, artic
   return user.roles.includes('chief_editor') ||
     (article.layer === 'world' && user.roles.includes('editor') && user.verticals.includes(article.categoryId))
 }
-export function allowedArticleActions(user: User, article: Article): ArticleAction[] {
+export function canApproveArticle(user: Pick<User, 'roles'|'verticals'>, article: Pick<Article, 'layer'|'categoryId'>, p0=false):boolean {return p0?user.roles.includes('chief_editor'):canPublishArticle(user,article)}
+export function allowedArticleActions(user: User, article: Article,p0=false): ArticleAction[] {
   const chief = user.roles.includes('chief_editor')
   const editor = user.roles.includes('editor') && user.verticals.includes(article.categoryId)
   const owner = user.roles.includes('author') && article.authorId === user.id
@@ -22,8 +24,10 @@ export function allowedArticleActions(user: User, article: Article): ArticleActi
   const actions: ArticleAction[] = ['submit', 'rework']
   if (canPublishArticle(user, article)) {
     actions.push('reject')
-    if (article.status === 'review' || article.status === 'rework' || article.status === 'new' || article.status === 'unpublished') actions.push('approve')
-    if (article.approvedRevision === article.revision && (article.status === 'approved' || article.status === 'scheduled')) actions.push('publish', 'schedule')
+    if(canApproveArticle(user,article,p0)){
+      if (article.status === 'review' || article.status === 'rework' || article.status === 'new' || article.status === 'unpublished') actions.push('approve')
+      if (article.approvedRevision === article.revision && (article.status === 'approved' || article.status === 'scheduled')) actions.push('publish', 'schedule')
+    }
     if (article.publishedRevision) actions.push('unpublish')
   }
   return actions
@@ -35,15 +39,15 @@ export function filterArticles(items: Article[], filters: { query: string; local
 export function validateSource(source: Pick<Source, 'name' | 'type' | 'url' | 'intervalMinutes'>): 'invalidUrl' | 'invalidInterval' | 'required' | null {
   if (!source.name.trim() || !source.url.trim()) return 'required'
   try { const url = new URL(source.url); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || (source.type === 'telegram' && !['t.me', 'telegram.me'].includes(url.hostname))) return 'invalidUrl' } catch { return 'invalidUrl' }
-  if (!Number.isInteger(source.intervalMinutes) || source.intervalMinutes < 1 || source.intervalMinutes > 1440) return 'invalidInterval'
+  if (!Number.isInteger(source.intervalMinutes) || source.intervalMinutes < 15 || source.intervalMinutes > 1440) return 'invalidInterval'
   return null
 }
 export const statuses = ['new', 'writing', 'review', 'rework', 'approved', 'scheduled', 'published', 'unpublished', 'rejected'] as const
-export const articleFields = (a: Article) => ({
-  slug: a.slug, title: a.title, lead: a.lead, body: a.body, summary: a.summary, actions: a.actions,
+export const articleFields = (a: Article, includeStoryDevelopment = storyDevelopmentVisible) => ({
+  slug: a.slug, title: a.title, lead: a.lead, body: a.body, summary: a.summary,
   layer: a.layer, categoryId: a.categoryId, region: a.region, tags: a.tags, authorId: a.authorId,
   editorId: (a as Article & {editorId?:string}).editorId, sources: a.sources, reviewNotes: a.reviewNotes, media: a.media,
-  actionGuide: a.actionGuide ?? null, storyUpdates: a.storyUpdates ?? [], photos: a.photos,
+  ...(includeStoryDevelopment ? { actions: a.actions, actionGuide: a.actionGuide ?? null, storyUpdates: a.storyUpdates ?? [] } : {}), photos: a.photos,
 })
 
 export function aiSettingsPatch(ai: Settings['ai'], secret: string, exa?: { key: string; clear: boolean }) {

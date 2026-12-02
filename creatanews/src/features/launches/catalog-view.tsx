@@ -5,7 +5,6 @@ import {StateMessage} from '@/components/state-message'
 import {copy,localePath,localize} from '@/lib/i18n'
 import {regionLabel} from '@/lib/topics'
 import {launchCopy,launchSocialCopy,launchText,submissionCopy} from './copy'
-import { demoMode } from '@/demo/config'
 import {LaunchCard} from './launch-card'
 import {LaunchVotesProvider} from './votes'
 import styles from './launches.module.css'
@@ -15,7 +14,7 @@ export function LaunchCatalog({locale,data,categories,filters,error=false}:{loca
   if(filters.sort==='popular')items.sort((a,b)=>(b.votes||0)-(a.votes||0)||b.launchDate.localeCompare(a.launchDate)||a.name.localeCompare(b.name))
   return <LaunchVotesProvider locale={locale}>
     <header className={`page-heading ${styles.catalogHeading}`}><h1>{l.title}</h1>
-      {!demoMode && <Link className="button button-accent" href={`${localePath(locale, '/profile')}#launch-submissions`}>{submissionCopy[locale].add}</Link>}
+      <Link className="button button-accent" href={`${localePath(locale, '/profile')}#launch-submissions`}>{submissionCopy[locale].add}</Link>
     </header>
     <form className={styles.filters} action={localePath(locale,'/launches')}>
       <label>{t.search}<input name='q' defaultValue={filters.q||''} placeholder={l.query}/></label>

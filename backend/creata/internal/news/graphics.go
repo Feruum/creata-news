@@ -199,6 +199,6 @@ func (s *Server) bankGraphic(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	respond(w, 201, a)
+	respond(w, 201, s.visibleArticle(a))
 	return nil
 }

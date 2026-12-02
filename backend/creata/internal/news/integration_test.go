@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -57,8 +56,8 @@ func setupAPI(t *testing.T) *apiTest {
 	if dsn == "" {
 		t.Skip("CREATA_TEST_DATABASE_URL is required for PostgreSQL integration tests")
 	}
-	u, e := url.Parse(dsn)
-	if e != nil || !isLoopback(u.Hostname()) || !strings.Contains(u.Path, "test") {
+	u, e := isolatedTestDatabase(dsn)
+	if e != nil {
 		t.Fatal("integration database must be loopback and have test in its name")
 	}
 	ctx := context.Background()
@@ -66,10 +65,18 @@ func setupAPI(t *testing.T) *apiTest {
 	if e != nil {
 		t.Fatal(e)
 	}
+	t.Cleanup(admin.Close)
 	schemaName := "test_" + id()
 	if _, e = admin.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schemaName}.Sanitize()); e != nil {
 		t.Fatal(e)
 	}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(cleanup, "DROP SCHEMA "+pgx.Identifier{schemaName}.Sanitize()+" CASCADE"); err != nil {
+			t.Errorf("failed to remove disposable schema %s: %v", schemaName, err)
+		}
+	})
 	q := u.Query()
 	q.Set("search_path", schemaName)
 	u.RawQuery = q.Encode()
@@ -77,10 +84,11 @@ func setupAPI(t *testing.T) *apiTest {
 	if e != nil {
 		t.Fatal(e)
 	}
+	t.Cleanup(store.Pool.Close)
 	if e = store.Initialize(ctx); e != nil {
 		t.Fatal(e)
 	}
-	cfg := Config{SessionSecret: strings.Repeat("s", 40), WorkerToken: strings.Repeat("w", 40), BotServiceToken: strings.Repeat("b", 40), Environment: "development", DevAuth: true, PublicURL: "http://localhost:3002", APIURL: "http://localhost:5555", ChannelID: "-1001234", BotUsername: "creata_test_bot", MediaDir: t.TempDir(), AllowPrivateSources: true}
+	cfg := Config{SessionSecret: strings.Repeat("s", 40), WorkerToken: strings.Repeat("w", 40), BotServiceToken: strings.Repeat("b", 40), Environment: "development", DevAuth: true, PublicURL: "http://localhost:3002", APIURL: "http://localhost:5555", ChannelID: "-1001234", BotUsername: "creata_test_bot", MediaDir: t.TempDir(), AllowPrivateSources: true, StoryDevelopmentEnabled: true}
 	app, e := New(store, cfg)
 	if e != nil {
 		t.Fatal(e)
@@ -88,12 +96,7 @@ func setupAPI(t *testing.T) *apiTest {
 	server := httptest.NewServer(app)
 	jar, _ := cookiejar.New(nil)
 	a := &apiTest{t: t, app: app, store: store, server: server, client: &http.Client{Jar: jar}, worker: cfg.WorkerToken, bot: cfg.BotServiceToken}
-	t.Cleanup(func() {
-		server.Close()
-		store.Pool.Close()
-		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schemaName}.Sanitize()+" CASCADE")
-		admin.Close()
-	})
+	t.Cleanup(server.Close)
 	return a
 }
 func (a *apiTest) request(method, path string, body any, status int, service string) Doc {

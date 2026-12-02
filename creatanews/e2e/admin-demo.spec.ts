@@ -58,7 +58,6 @@ test('a visitor completes source to Hermes draft to approved publication and sim
  await page.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(page.getByRole('button',{name:'Сохранить',exact:true})).toBeDisabled()
  const publicPage=await context.newPage();publicPage.on('pageerror',error=>errors.push(error.message));await publicPage.goto('/ru/articles/'+slug)
  await expect(publicPage.getByRole('heading',{name:marker,exact:true,level:1})).toHaveCount(0)
- await page.getByRole('button',{name:'На проверку',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'На проверку',exact:true}).click()
  await page.getByRole('button',{name:'Одобрить',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Одобрить',exact:true}).click()
  await page.getByRole('button',{name:'Опубликовать',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Опубликовать',exact:true}).click()
  await expect(page.locator('.page-actions .badge')).toHaveText('Опубликовано')
@@ -76,7 +75,7 @@ test('a visitor completes source to Hermes draft to approved publication and sim
  await page.getByRole('button',{name:'Одобрить',exact:true}).click();await page.getByRole('button',{name:'Отправить в канал',exact:true}).click()
  await page.getByRole('dialog').getByRole('button',{name:'Отправить в канал',exact:true}).click()
  await expect(page.getByText('Отправлен',{exact:true}).first()).toBeVisible()
- await page.goto(articlePath);await page.getByRole('button',{name:'Снять с публикации',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Снять с публикации',exact:true}).click()
+ await page.goto(articlePath);await page.getByRole('button',{name:'Другие действия',exact:true}).click();await page.getByRole('button',{name:'Снять с публикации',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Снять с публикации',exact:true}).click()
  for(const path of ['/ru','/ru/latest','/ru/categories/'+category,'/ru/authors/'+author]){await publicPage.goto(path);await expect(publicPage.getByRole('link',{name:marker,exact:true})).toHaveCount(0)}
  const isolated=await browser.newContext({baseURL});try{const other=await isolated.newPage();await other.goto('/hermes/sources');await expect(other.locator('.source-card').filter({hasText:marker})).toHaveCount(0);await other.goto('/ru/articles/'+slug);await expect(other.getByRole('heading',{name:marker,exact:true,level:1})).toHaveCount(0)}finally{await isolated.close()}
  expect(external).toEqual([]);expect(errors).toEqual([])

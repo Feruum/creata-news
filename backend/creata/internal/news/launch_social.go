@@ -25,7 +25,7 @@ func (s *Server) launchStats(ctx context.Context, items []Doc) error {
 		ids = append(ids, str(item["id"]))
 		byID[str(item["id"])] = item
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 || s.Config.p0Release() {
 		return nil
 	}
 	rows, e := s.Store.Pool.Query(ctx, "SELECT data->>'launchId',kind,count(*) FROM creata_records WHERE kind IN ('launch_vote','launch_comment') AND data->>'launchId'=ANY($1::text[]) GROUP BY data->>'launchId',kind", ids)
@@ -85,6 +85,9 @@ func (s *Server) launchVote(w http.ResponseWriter, r *http.Request) error {
 	voted, ok := d["voted"].(bool)
 	if !ok {
 		return errStatus(400, "voted must be a boolean")
+	}
+	if s.Config.p0Release() && voted {
+		return errStatus(403, "Launch community writing is disabled")
 	}
 	launchID := r.PathValue("id")
 	count := 0
@@ -149,6 +152,38 @@ func (s *Server) launchComments(w http.ResponseWriter, r *http.Request) error {
 			return errStatus(400, "Invalid comment offset")
 		}
 	}
+	if s.Config.p0Release() {
+		w.Header().Set("Cache-Control", "private, no-store")
+		u, err := s.user(r)
+		if err != nil {
+			return err
+		}
+		if u == nil {
+			respond(w, 200, Doc{"items": []Doc{}, "total": 0})
+			return nil
+		}
+		all, err := s.Store.List(r.Context(), "launch_comment")
+		if err != nil {
+			return err
+		}
+		items := []Doc{}
+		for _, comment := range all {
+			if str(comment["launchId"]) != launchID {
+				continue
+			}
+			if str(comment["authorId"]) == str(u["id"]) || has(u["roles"], "admin") || has(u["roles"], "chief_editor") {
+				items = append(items, publicLaunchComment(comment, u))
+			}
+		}
+		total := len(items)
+		if offset >= total {
+			items = []Doc{}
+		} else {
+			items = items[offset:min(offset+20, total)]
+		}
+		respond(w, 200, Doc{"items": items, "total": total})
+		return nil
+	}
 	var total int
 	if e = s.Store.Pool.QueryRow(r.Context(), "SELECT count(*) FROM creata_records WHERE kind='launch_comment' AND data->>'launchId'=$1", launchID).Scan(&total); e != nil {
 		return e
@@ -181,6 +216,9 @@ func (s *Server) launchComment(w http.ResponseWriter, r *http.Request) error {
 	u, e := s.require(r, false)
 	if e != nil {
 		return e
+	}
+	if s.Config.p0Release() {
+		return errStatus(403, "Launch community writing is disabled")
 	}
 	d, e := decode(r)
 	if e != nil {

@@ -11,3 +11,10 @@ export function prepareViewEvent(storage:TabStorage|null,articleId:string,uuid=(
   return value
 }
 export function completeViewEvent(storage:TabStorage|null,articleId:string,eventId:string){const key=keyFor(articleId),current=memory.get(key);if(current?.eventId!==eventId)return;const value={eventId,delivered:true};memory.set(key,value);try{storage?.setItem(key,JSON.stringify(value))}catch{}}
+
+// Identity is local to the tab and a calendar day in the editorial timezone.
+// Call only on actual detail activation; no timer-generated midnight views.
+const editorialDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Almaty',year:'numeric',month:'2-digit',day:'2-digit'})
+export function viewEventKey(input:{id:string;revision:number;locale:'ru'|'kk'|'en';targetKind:'article'|'graphic';actor:string},at=new Date()):string{
+ return JSON.stringify(['v2',input.id,input.revision,input.locale,input.targetKind,input.actor,editorialDay.format(at)])
+}

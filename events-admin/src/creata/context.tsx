@@ -4,6 +4,8 @@ import { createApi } from '@creata/contracts'
 import type { Locale, Mode, Session } from './types'
 import { tr } from './i18n'
 import { AdminContext } from './admin-context'
+import { CreataPet } from '@creata/brand/pet'
+import '@creata/brand/pet.css'
 import {adminDemo,demoRequest} from './demo'
 const readLocale = (): Locale => { try { const l = localStorage.getItem('creata-admin-locale'); return l === 'kk' || l === 'en' ? l : 'ru' } catch { return 'ru' } }
 export function AdminProvider({ mode, children }: { mode: Mode; children: ReactNode }) {
@@ -22,5 +24,5 @@ export function AdminProvider({ mode, children }: { mode: Mode; children: ReactN
     return()=>{clearInterval(poll);window.removeEventListener('creata:pipeline-demo:change',changed);window.removeEventListener('storage',changed)}
   },[queryClient])
   useEffect(() => { if (!message) return; const timer = window.setTimeout(() => setMessage(''), 5000); return () => clearTimeout(timer) }, [message])
-  return <AdminContext.Provider value={{ mode, locale, setLocale, t: key => tr(key, locale), api, session: session.data, sessionLoading: session.isPending, sessionError: session.error, refreshSession: () => { void queryClient.invalidateQueries({ queryKey: ['session'] }) }, toast: setMessage }}>{children}{message && <div className='toast' role='status'>{message}<button onClick={() => setMessage('')} aria-label={tr('close', locale)}>×</button></div>}</AdminContext.Provider>
+  return <AdminContext.Provider value={{ mode, locale, setLocale, t: key => tr(key, locale), api, session: session.data, sessionLoading: session.isPending, sessionError: session.error, refreshSession: () => { void queryClient.invalidateQueries({ queryKey: ['session'] }) }, toast: setMessage }}>{children}<CreataPet locale={locale}/>{message && <div className='toast' role='status'>{message}<button onClick={() => setMessage('')} aria-label={tr('close', locale)}>×</button></div>}</AdminContext.Provider>
 }

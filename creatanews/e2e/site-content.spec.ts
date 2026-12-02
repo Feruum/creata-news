@@ -14,7 +14,7 @@ test('ecosystem and about use published backend documents and retain their respo
  }
  for(const width of [360,768,1440]){await page.setViewportSize({width,height:1000});await page.goto('/ru/ecosystem');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}
  await page.emulateMedia({reducedMotion:'reduce'})
- await page.screenshot({path:resolve(dirname(info.config.configFile!),'../.runtime/screenshots/ecosystem-backend-desktop.png'),fullPage:true})
+ await page.screenshot({path:resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(dirname(info.config.configFile!),'../.runtime/screenshots'),'ecosystem-backend-desktop.png'),fullPage:true})
  await page.goto('/ru/about')
  const about=(await(await request.get('/api/creata/v1/public/pages/about')).json()).content.ru
  await expect(page.getByRole('heading',{level:1})).toHaveText(about.title)

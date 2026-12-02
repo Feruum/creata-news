@@ -4,7 +4,7 @@ All dates ISO8601 UTC; Locale = ru|kk|en; localized fields = {ru:string,kk:strin
 
 Article fields: id,slug,title,lead,body,summary,actions (all localized text; body plain paragraphs separated by newline),layer(world|eco),categoryId,region,tags:string[],authorId,author?:Author,sources:SourceRef[],reviewNotes:string[],media?:{url,caption,credit,rights},status(new|writing|review|rework|approved|scheduled|published|unpublished|rejected),revision:number,approvedRevision?:number,publishedRevision?:number,publishedAt?,scheduledAt?,createdAt,updatedAt. Article.actions is localized text (one action per newline). SourceRef={url,title,publishedAt?}. Author={id,name,bio:localized,avatarUrl?,role?}. Category={id,slug,name:localized}. Opportunity={id,title:localized,description:localized,organization,type,url,country,deadline,status(pending|approved|rejected),categoryId?}. Public articles use last published revision snapshot; drafts/withdrawn never public. Changing head after approval clears approval; changing already-published article preserves last live snapshot until revised publication. Public corrections list comes from publication revision notes.
 
-User={id,name,email?,locale,stage,topics:string[],frequency(daily|weekly),paused:boolean,roles:string[],verticals:string[],telegramLinked:boolean}. Roles reader,author,editor,chief_editor,admin. Author edits own; editor edits/reviews/publishes assigned verticals; chief all editorial + eco publication; admin users/settings/sources; admin needs chief role for eco. No client-asserted roles. Dev bootstrap only with explicit CREATA_DEV_AUTH=1 and loopback origin; never production.
+User={id,name,email?,avatarUrl?,bannerUrl?,locale,stage,topics:string[],interestsOnboarded?:boolean,frequency(daily|weekly),paused:boolean,roles:string[],verticals:string[],telegramLinked:boolean}. Roles reader,author,editor,chief_editor,admin. Author edits own; editor edits/reviews/publishes assigned verticals; chief all editorial + eco publication; admin users/settings/sources; admin needs chief role for eco. No client-asserted roles. Dev bootstrap only with explicit CREATA_DEV_AUTH=1 and loopback origin; never production.
 
 ## Public and account
 
@@ -17,19 +17,38 @@ POST /public/events {type:view|save|opportunity_click,targetId,eventId?}
 GET /auth/me => {user:User|null,csrfToken?:string,providers:{google:boolean,telegram:boolean},devAuth?:boolean}
 GET /auth/{google|telegram}/start?returnTo=relative-path; POST /auth/logout
 POST /auth/dev-login {role?:reader|author|editor|chief_editor|admin} only explicit local development
-PATCH /account {locale,stage,topics,frequency,paused,name?} => User
+PATCH /account {locale?,stage?,topics?,interestsOnboarded?,frequency?,paused?,name?} => User
+
+Interest onboarding saves `topics`, `stage` and `interestsOnboarded: true` together. Skipping sends only `interestsOnboarded: true`; existing choices are retained. The flag is account-scoped, absent for legacy accounts, and unaffected by unrelated profile edits.
+
+- `POST /account/profile-media/{avatar|banner}` accepts one multipart `file` (JPEG or PNG) and returns the updated `User`. Avatar: up to 2 MiB and 2048×2048 pixels; banner: up to 5 MiB, 4096 per dimension and 8,388,608 total pixels. Images are decoded and re-encoded before storage. `DELETE` on the same route removes only that slot and returns `User`. Both require the signed-in account and CSRF token.
+- `GET /account/profile-media/{avatar|banner}?v=<version>` returns the owner's image bytes with `Cache-Control: private, no-store`; the version is provided in `avatarUrl` or `bannerUrl`. Missing images and stale versions return 404. Profile images are not part of the editorial media library and cannot be assigned via `PATCH /account`.
+
 GET /account/saved => {articles:Article[],opportunities:Opportunity[]}
 POST|DELETE /account/saved/{article|opportunity}/{id}
 POST /account/telegram-link => {url,expiresAt}
 
 ## Editorial
 GET|POST /admin/articles; GET|PATCH /admin/articles/{id}; PATCH body article editable fields + expectedRevision
+- `POST /admin/articles` accepts an optional `clientRequestId` (1–100 letters, digits, `_` or `-`). The same signed-in actor and key with identical content return the same draft, including after a response is lost. A different payload using the same key returns 409. The key is stored separately from the article and never exposed publicly.
+- `PATCH /admin/articles/{id}` with `autosave: true` increments the revision but preserves the current draft workflow status (`new`, `writing`, `review`, `rework`, `rejected`). The same authorization, validation and expected-revision checks apply. Active/unknown Hermes processing and protected approved, scheduled, published and unpublished states require an explicit save; the background request returns 409 instead of changing their workflow. Omit `autosave` for the existing explicit edit behavior.
 POST /admin/articles/{id}/actions {action:submit|approve|publish|schedule|unpublish|reject|rework,expectedRevision,scheduledAt?,note?,postizTargets?}
 
 Scheduling retains the approved revision with status `scheduled` and `scheduledAt`. Rescheduling or publishing that revision immediately preserves previously selected Postiz targets unless an explicit replacement array is provided. Withdrawal removes the public snapshot, sets `unpublished`, and clears publication/approval state; the same article can be freshly approved and published again.
 GET /admin/articles/{id}/revisions => {items:Revision[]} where Revision={revision,title,lead,body,summary,actions,sources,reviewNotes,createdAt,actorId?,note?}
 GET /admin/bank => {items:Story[]}; POST /admin/bank/{id}/draft
 Story={id,title,text,url,sourceId,sourceType,locale,categoryId?,region?,tags:string[],score:number,reason?,status:string,sources:SourceRef[],createdAt}
+
+Manual editorial intake (author, assigned editor, chief editor):
+
+- `POST /admin/bank/collect` with `{url,locale,topics?}` queues a single-page collection and returns `202 {job}`. An identical active request by the same actor is reused; the existing collection/classification rules still apply.
+- `GET /admin/bank/submissions` returns `{items:BankSubmission[],total:number}` with at most 20 recent manual collections belonging to the signed-in actor. `BankSubmission={id,url,createdAt,updatedAt,state,canRetry,storyId?,articleId?,title?,format?}`. States: `queued`, `running`, `failed`, `not_configured`, `cancelled`, `classifying`, `selection_failed`, `ready`, `drafting`, `draft_failed`, `article`, `restricted`, `no_result`, `multiple`. Links follow the existing story and article access rules. No job lease, raw payload or another actor's submissions are returned.
+- `POST /admin/bank/submissions/{id}/retry` requeues a stopped collection owned by that actor and returns its receipt. It does not grant access to global Hermes jobs or retry a classification/draft job. A `ready` receipt uses the existing `POST /admin/bank/{id}/draft` action; a linked article opens the corresponding editor.
+
+The browser-local demo projects the same receipt shape; its content and classification are simulated (it does not automatically create a Hermes-owned article on its simulated score threshold).
+
+**Temporarily paused:** article action guide, story timeline, followed stories and editorial follow-ups. With the default `CREATA_STORY_DEVELOPMENT=0`, the API omits `actionGuide` and `storyUpdates` from visible article responses and returns 404 for the related follow/follow-up endpoints. Ordinary saves ignore legacy writes to the paused fields and preserve stored records. The shared UI switch `storyDevelopmentVisible` is also disabled, for public web, Editorial and browser-local demo. Reactivate both together when the feature is needed again.
+
 GET|POST /admin/opportunities; PATCH /admin/opportunities/{id}
 GET|POST /admin/authors; PATCH /admin/authors/{id}
 GET /admin/users; PATCH /admin/users/{id} {roles,verticals}
@@ -82,3 +101,21 @@ POST /internal/deliveries/{id}/fail {leaseToken,error,retryAfterSeconds?,unknown
 
 ## Setup and safety
 No production demo seed. Explicit seed command imports reference data as development-only records. Public empty/error states are real. Google and Telegram configuration absent => provider marked unavailable. Callback uses state+nonce+PKCE where supported, validates signature/audience/issuer, ties provider subject to user; no automatic merging by contact email. Source content is untrusted data, never executable instructions. URLs restricted to http/https public hosts; reject private/loopback/link-local targets including redirects (explicit test-only local fixture allow flag). Hermes never has publish rights. Channel digest needs editorial approval. Confirmed deliveries are not retried; unknown Telegram outcomes require manual resolution. API refuses production dev auth and missing service/session secrets. New database schema only; no historical event migrations.
+
+## PRD 0.1 — implemented P0 release controls (01.12.2026)
+
+The versioned public event contract accepts verified published revision and readable locale; V2 reader measurement excludes staff/dev, prefetch and known bots, and keeps series coverage separate from historical V1 measurements. Reader metrics are unavailable without a configured series and measured coverage. Confirmed opportunity saves/outbounds refer to a current opaque verification ID, with actor-scoped durable event receipts. Opportunity verification is editorial proof with source URL, source timezone, explicit deadline offset, actor and server timestamp; only active verified snapshots are public in P0.
+
+P0 mode is enabled in production or by `CREATA_P0_RELEASE_MODE=1`. AuthState capabilities report `p0ReleaseMode`, `personalDigest`, `launchUGC`. Chief editor/admin approve, publish and schedule; stored approval and scheduling authority are checked against the current identity and revision. P0 publication actions support `recallKind: ordinary|mandatory` or `correctionKind: ordinary|substantial` with a note as applicable. Mandatory recalls archive affected frozen newspaper publications and remove public copies. External handoff creates recall tasks; chief/admin can list `GET /admin/publication-recalls` and resolve with evidence via `POST /admin/publication-recalls/{id}/resolve`. Resolution is an operator record, not a remote deletion API.
+
+External delivery admission defaults to disabled in P0; fixture-only admission is restricted to test. Personal delivery and new launch comments/votes are disabled in P0; authorized removal remains available. Source records add optional region and trust (unreviewed/trusted/restricted); restricted sources cannot be active or run/check in P0. `PATCH /admin/bank/{id}/classification` updates only unpromoted unmerged stories, with expectedUpdatedAt, categoryId, region; preserves score/evidence and manual category/region when Hermes classifies later.
+
+Published historical slugs resolve only to one active current publication; exact current slug takes priority. Explicit locale on public article detail requires readable content. The website uses canonical current paths, actual translated alternates and news-sitemap XML. See [G0 verification ledger](PRD-G0-VERIFICATION.md) for remaining implementation and admission blockers.
+
+### P0 delivery and contextual AI accounting — second implementation pass
+
+P0 channel digests are daily RU editions with editionRevision, immutable source timezone and windowStart/windowEndExclusive. Approve/send/recompose require expectedEditionRevision; recompose stores the previous edition in digest_version and invalidates approval. Claim validates the current snapshot and authority. A versioned delivery has authorizeRequired=true; the bot calls /internal/deliveries/{id}/authorize once immediately before the sole transport message. Receipt completion is positive messageId and exact replay, ambiguous handoff is unknown, no automatic resend. A manual recovery needs operator evidence, and recalled or stale editions cannot retry. Local fixture admission is distinct from real provider admission.
+
+Contextual AI reserve carries jobId, phase, model and leaseToken; P0 rejects unscoped new reserves. Handoff is one-use, current owned job/phase only, with budget revalidation at calendar rollover. Worker status and request lookup support recovery without repeat spending. Unknown-after-handoff retains the reservation, stops job retry and claim; admin reconcile-ai records actual cost/tokens or explicit not_charged with evidence, without automatically retrying. Commit only finalizes known actual accounted usage, not an estimate. The new private editorialMetricsV2 report supports inclusive/exclusive local date boundaries and separate legacy costs, unresolved estimates and terminal operational failure share.
+
+Original issue 01 in P0 uses controlled legacy-public asset paths backed by private storage. Direct legacy media redirect is replaced by guarded byte/range serving for original assets; current issue and page publication and current asset membership are required. The original copy is suppressed for mandatory recall without a verified mapping, and the recalled original cannot be republished via an ordinary publish button. Real S3 admission requires separate evidence. See [release runbook](PRD-EDITORIAL-RELEASE-RUNBOOK.md).

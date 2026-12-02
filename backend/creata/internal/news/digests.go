@@ -21,11 +21,11 @@ func (s *Server) digestRoutes() {
 			return err
 		}
 		for _, item := range items {
-			if str(item["kind"]) == "channel" && has([]string{"draft", "approved"}, str(item["status"])) {
+			if !s.Config.p0Release() && str(item["kind"]) == "channel" && has([]string{"draft", "approved"}, str(item["status"])) {
 				item["text"] = s.digestText(item)
 			}
 		}
-		respond(w, 200, Doc{"items": items, "total": len(items), "channelDeliveryStatus": s.channelDeliveryStatus()})
+		respond(w, 200, s.visibleStoryResponse(Doc{"items": items, "total": len(items), "channelDeliveryStatus": s.channelDeliveryStatus()}))
 		return nil
 	})
 	s.handle("GET "+base+"/admin/digests/morning", s.morningDigestStatus)
@@ -45,6 +45,7 @@ func (s *Server) digestRoutes() {
 	s.handle("GET "+base+"/admin/deliveries", s.deliveryList)
 	s.handle("POST "+base+"/admin/deliveries/{id}/resolve", s.deliveryResolve)
 	s.handle("POST "+base+"/internal/deliveries/claim", s.claimDelivery)
+	s.handle("POST "+base+"/internal/deliveries/{id}/authorize", s.authorizeDelivery)
 	s.handle("POST "+base+"/internal/deliveries/{id}/{action}", s.finishDelivery)
 }
 func (s *Server) compose(t *Tx, ctx context.Context, u Doc, kind string, selection digestSelection) (Doc, error) {
@@ -55,15 +56,24 @@ func (s *Server) compose(t *Tx, ctx context.Context, u Doc, kind string, selecti
 	if kind == "channel" {
 		cutoff := selection.morningCutoff
 		since := cutoff.AddDate(0, 0, -1)
+		if !selection.windowStart.IsZero() {
+			since = selection.windowStart
+		}
 		all = slices.DeleteFunc(all, func(a Doc) bool {
-			if !isCentralAsianRegion(a["region"]) {
+			if !isCentralAsianRegion(a["region"]) || (s.Config.p0Release() && (!readablePublicationLocale(a, "ru") || integer(a["revision"]) <= 0)) {
 				return true
 			}
 			published := parseTime(a["publishedAt"])
 			return !cutoff.IsZero() && (published.Before(since) || !published.Before(cutoff))
 		})
 	}
-	sort.SliceStable(all, func(i, j int) bool { return parseTime(all[i]["publishedAt"]).After(parseTime(all[j]["publishedAt"])) })
+	sort.SliceStable(all, func(i, j int) bool {
+		left, right := parseTime(all[i]["publishedAt"]), parseTime(all[j]["publishedAt"])
+		if left.Equal(right) {
+			return str(all[i]["id"]) < str(all[j]["id"])
+		}
+		return left.After(right)
+	})
 	lang := locale(str(u["locale"]))
 	sent := map[string]bool{}
 	if kind == "personal" {
@@ -125,6 +135,9 @@ func (s *Server) compose(t *Tx, ctx context.Context, u Doc, kind string, selecti
 	sort.SliceStable(opps, func(i, j int) bool { return parseTime(opps[i]["deadline"]).Before(parseTime(opps[j]["deadline"])) })
 	selected := []any{}
 	for _, o := range opps {
+		if s.Config.p0Release() && kind == "channel" {
+			break
+		}
 		if len(selected) >= 3 {
 			break
 		}
@@ -137,14 +150,29 @@ func (s *Server) compose(t *Tx, ctx context.Context, u Doc, kind string, selecti
 		if len(array(u["topics"])) > 0 && str(o["categoryId"]) != "" && !has(u["topics"], str(o["categoryId"])) {
 			continue
 		}
-		selected = append(selected, o)
+		selected = append(selected, publicOpportunity(o, selection.now))
 	}
 	d := Doc{"id": id(), "locale": lang, "kind": kind, "status": "draft", "articles": articles, "opportunities": selected, "createdAt": selection.now.UTC().Format(time.RFC3339Nano), "userId": u["id"]}
-	if outside != nil {
+	if outside != nil && !(s.Config.p0Release() && kind == "channel") {
 		d["outsideInterest"] = outside
 	}
 	if !selection.morningCutoff.IsZero() {
 		d["morningDate"] = selection.morningCutoff.Format(time.DateOnly)
+	}
+	if s.Config.p0Release() && kind == "channel" {
+		cutoff := selection.morningCutoff
+		start := selection.windowStart
+		if start.IsZero() {
+			start = cutoff.AddDate(0, 0, -1)
+		}
+		d["editionRevision"] = 1
+		d["windowStart"] = start.UTC().Format(time.RFC3339Nano)
+		d["windowEndExclusive"] = cutoff.UTC().Format(time.RFC3339Nano)
+		d["editorTimezone"] = cutoff.Location().String()
+		for len(articles) > 0 && messageUnits(s.digestText(d)) > p0MaxMessageUnits {
+			articles = articles[:len(articles)-1]
+			d["articles"] = articles
+		}
 	}
 	d["text"] = s.digestText(d)
 	return d, nil
@@ -175,12 +203,18 @@ func (s *Server) digestText(d Doc) string {
 	return b.String()
 }
 func (s *Server) articleLink(a Doc, lang string) string {
-	return strings.TrimRight(s.Config.PublicURL, "/") + "/" + lang + "/articles/" + url.PathEscape(str(a["slug"]))
+	section := "/articles/"
+	if str(a["format"]) == "graphic" {
+		section = "/charts/"
+	}
+	return strings.TrimRight(s.Config.PublicURL, "/") + "/" + lang + section + url.PathEscape(str(a["slug"]))
 }
 
 func (s *Server) channelDeliveryStatus() string {
 	switch {
-	case strings.TrimSpace(s.Config.ChannelID) == "":
+	case s.Config.p0DeliveryDisabled():
+		return "disabled"
+	case strings.TrimSpace(s.Config.ChannelID) == "" || (s.Config.p0Release() && !validChannelID(s.Config.ChannelID)):
 		return "channel_missing"
 	case s.Config.TelegramBotUnconfigured:
 		return "bot_missing"
@@ -193,7 +227,7 @@ func (s *Server) digestPreview(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if !has(u["roles"], "chief_editor") && !has(u["roles"], "editor") {
+	if (s.Config.p0Release() && !has(u["roles"], "chief_editor") && !has(u["roles"], "admin")) || (!s.Config.p0Release() && !has(u["roles"], "chief_editor") && !has(u["roles"], "editor")) {
 		return errStatus(403, "Digest editing denied")
 	}
 	d, e := decode(r)
@@ -202,6 +236,26 @@ func (s *Server) digestPreview(w http.ResponseWriter, r *http.Request) error {
 	}
 	var out Doc
 	e = s.Store.Write(r.Context(), func(t *Tx) error {
+		if s.Config.p0Release() {
+			settings, err := t.Get(r.Context(), "settings", "settings")
+			if err != nil {
+				return err
+			}
+			zone, err := time.LoadLocation(str(settings["timezone"]))
+			if err != nil {
+				return err
+			}
+			current := time.Now().In(zone)
+			cutoff := time.Date(current.Year(), current.Month(), current.Day(), morningDigestHour(settings), 0, 0, 0, zone)
+			if current.Before(cutoff) {
+				return errStatus(409, "Morning edition is not ready before the configured cutoff")
+			}
+			if err = s.scheduleMorningDigest(t, r.Context(), current, settings); err != nil {
+				return err
+			}
+			out, err = t.Get(r.Context(), "digest", "morning-"+current.Format(time.DateOnly))
+			return err
+		}
 		out, e = s.compose(t, r.Context(), Doc{"id": "channel", "locale": locale(str(d["locale"]))}, "channel", digestSelection{now: time.Now()})
 		if e != nil {
 			return e
@@ -211,7 +265,7 @@ func (s *Server) digestPreview(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	respond(w, 201, out)
+	respond(w, 201, s.visibleStoryResponse(out))
 	return nil
 }
 func (s *Server) digestAction(w http.ResponseWriter, r *http.Request) error {
@@ -219,10 +273,19 @@ func (s *Server) digestAction(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if !has(u["roles"], "chief_editor") && !has(u["roles"], "editor") {
+	if (s.Config.p0Release() && !has(u["roles"], "chief_editor") && !has(u["roles"], "admin")) || (!s.Config.p0Release() && !has(u["roles"], "chief_editor") && !has(u["roles"], "editor")) {
 		return errStatus(403, "Digest publishing denied")
 	}
 	var d Doc
+	input := Doc{}
+	if r.PathValue("action") == "recompose" || (s.Config.p0Release() && r.ContentLength != 0) {
+		var err error
+		input, err = decode(r)
+		if err != nil {
+			return err
+		}
+	}
+	var rejected error
 	e = s.Store.Write(r.Context(), func(t *Tx) error {
 		d, e = t.Get(r.Context(), "digest", r.PathValue("id"))
 		if e != nil {
@@ -231,8 +294,49 @@ func (s *Server) digestAction(w http.ResponseWriter, r *http.Request) error {
 		if str(d["kind"]) != "channel" {
 			return errStatus(400, "Only channel editions are managed here")
 		}
+		action := r.PathValue("action")
+		if s.Config.p0Release() {
+			if action == "recompose" {
+				d, e = s.recomposeP0Digest(t, r.Context(), d, input, u)
+				return e
+			}
+			if action == "approve" || action == "send" {
+				if action == "send" && s.Config.p0DeliveryDisabled() {
+					return errStatus(503, "External channel delivery is not admitted")
+				}
+				if integer(d["editionRevision"]) < 1 || number(input["expectedEditionRevision"]) != float64(integer(d["editionRevision"])) {
+					return p0Stale("Edition changed; reload before approval or sending")
+				}
+				if action == "send" && str(d["status"]) == "sent" {
+					return nil
+				}
+				if (action == "approve" && str(d["status"]) != "draft") || (action == "send" && !has([]string{"approved", "queued"}, str(d["status"]))) {
+					return p0Stale("Edition must be drafted and approved before sending")
+				}
+				err := s.validateChannelDigest(t, r.Context(), d)
+				if err == nil && action == "send" {
+					err = validateChannelActor(t, r.Context(), str(d["approvedBy"]))
+				}
+				if err == nil && action == "send" && str(d["status"]) == "queued" {
+					err = validateChannelActor(t, r.Context(), str(d["sentBy"]))
+				}
+				if err != nil {
+					if !channelConflict(err) {
+						return err
+					}
+					rejected = err
+					if has([]string{"approved", "queued"}, str(d["status"])) {
+						return cancelStaleQueuedEdition(t, r.Context(), d, err.Error())
+					}
+					return nil
+				}
+			}
+		}
 		switch r.PathValue("action") {
 		case "approve":
+			if s.Config.p0Release() && boolean(d["recallRequired"]) {
+				return errStatus(409, "Digest contains a recalled publication; recompose before approval")
+			}
 			if str(d["status"]) != "draft" {
 				return errStatus(409, "Only draft digests can be approved")
 			}
@@ -240,6 +344,12 @@ func (s *Server) digestAction(w http.ResponseWriter, r *http.Request) error {
 			d["approvedBy"] = u["id"]
 			d["text"] = s.digestText(d)
 		case "send":
+			if s.Config.p0DeliveryDisabled() {
+				return errStatus(503, "External channel delivery is not admitted")
+			}
+			if s.Config.p0Release() && boolean(d["recallRequired"]) {
+				return errStatus(409, "Digest contains a recalled publication")
+			}
 			if str(d["status"]) == "queued" || str(d["status"]) == "sent" {
 				return nil
 			}
@@ -252,7 +362,11 @@ func (s *Server) digestAction(w http.ResponseWriter, r *http.Request) error {
 			case "bot_missing":
 				return errStatus(503, "Telegram bot is not configured")
 			}
-			d["text"] = s.digestText(d)
+			if s.Config.p0Release() {
+				d["sentBy"] = u["id"]
+			} else {
+				d["text"] = s.digestText(d)
+			}
 			if e = s.enqueueDelivery(t, r.Context(), d, s.Config.ChannelID, "channel"); e != nil {
 				return e
 			}
@@ -268,7 +382,10 @@ func (s *Server) digestAction(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	respond(w, 200, d)
+	if rejected != nil {
+		return rejected
+	}
+	respond(w, 200, s.visibleStoryResponse(d))
 	return nil
 }
 func findTelegram(t *Tx, ctx context.Context, tg string) (Doc, error) {
@@ -295,6 +412,9 @@ func validTelegramID(v string) bool {
 func (s *Server) botUpsert(w http.ResponseWriter, r *http.Request) error {
 	if e := s.service(r, "bot"); e != nil {
 		return e
+	}
+	if s.Config.p0Release() {
+		return errStatus(403, "Personal Telegram delivery is disabled")
 	}
 	d, e := decode(r)
 	if e != nil {
@@ -329,6 +449,9 @@ func (s *Server) botPreferences(w http.ResponseWriter, r *http.Request) error {
 	if e := s.service(r, "bot"); e != nil {
 		return e
 	}
+	if s.Config.p0Release() {
+		return errStatus(403, "Personal Telegram delivery is disabled")
+	}
 	d, e := decode(r)
 	if e != nil {
 		return e
@@ -353,6 +476,9 @@ func (s *Server) botPreferences(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) botLink(w http.ResponseWriter, r *http.Request) error {
 	if e := s.service(r, "bot"); e != nil {
 		return e
+	}
+	if s.Config.p0Release() {
+		return errStatus(403, "Personal Telegram delivery is disabled")
 	}
 	d, e := decode(r)
 	if e != nil {
@@ -432,6 +558,9 @@ func (s *Server) botDigest(w http.ResponseWriter, r *http.Request) error {
 	if e := s.service(r, "bot"); e != nil {
 		return e
 	}
+	if s.Config.p0Release() {
+		return errStatus(403, "Personal Telegram delivery is disabled")
+	}
 	if s.Config.TelegramChannelOnly {
 		return errStatus(409, "Personal digests are disabled in channel-only mode")
 	}
@@ -475,20 +604,28 @@ func (s *Server) botDigest(w http.ResponseWriter, r *http.Request) error {
 }
 func (s *Server) enqueueDelivery(t *Tx, ctx context.Context, d Doc, chatID, userID string) error {
 	key := hash(str(d["id"]) + ":" + chatID)
+	if s.Config.p0Release() {
+		key = p0DeliveryKey(d, chatID)
+	}
 	if _, e := t.Get(ctx, "delivery", key); e == nil {
 		return nil
 	}
-	links := []any{}
-	for _, raw := range array(d["articles"]) {
-		a := object(raw)
-		links = append(links, Doc{"label": localize(a["title"], locale(str(d["locale"]))), "url": s.articleLink(a, locale(str(d["locale"])))})
-	}
+	links := s.deliveryLinks(d)
 	delivery := Doc{"id": key, "digestId": d["id"], "chatId": chatID, "userId": userID, "text": d["text"], "links": links, "status": "queued", "attempts": 0, "createdAt": now()}
+	if s.Config.p0Release() {
+		delivery["editionRevision"] = d["editionRevision"]
+		delivery["articleRefs"] = deliveryArticleRefs(d)
+		delivery["authorizeRequired"] = true
+	}
 	return t.Put(ctx, "delivery", delivery)
 }
 func (s *Server) claimDelivery(w http.ResponseWriter, r *http.Request) error {
 	if e := s.service(r, "bot"); e != nil {
 		return e
+	}
+	if s.Config.p0DeliveryDisabled() {
+		respond(w, 200, Doc{"delivery": nil})
+		return nil
 	}
 	d, e := decode(r)
 	if e != nil {
@@ -504,7 +641,42 @@ func (s *Server) claimDelivery(w http.ResponseWriter, r *http.Request) error {
 			return e
 		}
 		for _, v := range all {
-			if s.Config.TelegramChannelOnly && (s.Config.ChannelID == "" || str(v["chatId"]) != s.Config.ChannelID) {
+			if s.Config.p0Release() {
+				if str(v["userId"]) != "channel" {
+					continue
+				}
+				if str(v["status"]) == "sending" && !parseTime(v["leaseUntil"]).After(time.Now()) {
+					v["error"] = "Delivery lease expired"
+					if str(v["handoffAuthorizedAt"]) != "" || !boolean(v["authorizeRequired"]) {
+						e = setP0DeliveryState(t, r.Context(), v, "unknown")
+					} else {
+						e = retryP0Delivery(t, r.Context(), v, 30)
+					}
+					if e != nil {
+						return e
+					}
+					continue
+				}
+				if str(v["status"]) == "queued" {
+					digest, err := s.validateP0Delivery(t, r.Context(), v)
+					if err != nil {
+						if !channelConflict(err) {
+							return err
+						}
+						if e = cancelP0Delivery(t, r.Context(), v, digest, err.Error()); e != nil {
+							return e
+						}
+						continue
+					}
+					if integer(v["attempts"]) >= p0MaxDeliveryAttempts {
+						if e = setP0DeliveryState(t, r.Context(), v, "failed"); e != nil {
+							return e
+						}
+						continue
+					}
+				}
+			}
+			if (s.Config.p0Release() || s.Config.TelegramChannelOnly) && (s.Config.ChannelID == "" || str(v["chatId"]) != s.Config.ChannelID) {
 				continue
 			}
 			if str(v["status"]) == "sending" && !parseTime(v["leaseUntil"]).After(time.Now()) {
@@ -549,6 +721,9 @@ func (s *Server) finishDelivery(w http.ResponseWriter, r *http.Request) error {
 		}
 		if str(d["leaseToken"]) == "" || str(d["leaseToken"]) != str(v["leaseToken"]) {
 			return errStatus(409, "Delivery lease is not owned")
+		}
+		if s.Config.p0Release() {
+			return s.finishP0Delivery(t, r.Context(), v, d, r.PathValue("action"))
 		}
 		if str(v["status"]) == "sent" && r.PathValue("action") == "complete" {
 			return nil
@@ -617,7 +792,7 @@ func (s *Server) scheduleDigests(t *Tx, ctx context.Context) error {
 	if e = s.scheduleMorningDigest(t, ctx, current, settings); e != nil {
 		return e
 	}
-	if s.Config.TelegramChannelOnly || current.Hour() < integer(settings["digestHour"]) {
+	if s.Config.p0Release() || s.Config.TelegramChannelOnly || current.Hour() < integer(settings["digestHour"]) {
 		return nil
 	}
 	users, e := t.List(ctx, "user")

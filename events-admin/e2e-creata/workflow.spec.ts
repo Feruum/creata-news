@@ -10,6 +10,7 @@ test('the editor inserts a subheading in the selected language without replacing
   await page.getByRole('button', { name: 'Войти в локальной разработке', exact: true }).click()
 
   const editor = page.locator('.editor-main')
+  await editor.getByRole('button', { name: 'Исходный текст', exact: true }).click()
   const body = editor.getByRole('textbox', { name: 'Текст статьи', exact: true })
   await expect(page.getByLabel('Дата публикации источника', { exact: true }).first()).toHaveValue('2024-06-29')
   await editor.getByRole('button', { name: 'ҚАЗ', exact: true }).click()
@@ -25,7 +26,6 @@ test('the editor inserts a subheading in the selected language without replacing
   await expect(body).toBeFocused()
   await page.keyboard.insertText('История кафе')
   await expect(body).toHaveValue('Первый абзац.\n\n## История кафе\n\nВторой абзац.')
-  await editor.getByRole('button', { name: 'Живой предпросмотр', exact: true }).click()
   const live = editor.getByRole('region', { name: 'Живой предпросмотр' })
   await expect(live.getByRole('heading', { name: 'История кафе', exact: true })).toBeVisible()
   await expect(live.getByRole('link', { name: 'История кафе', exact: true })).toBeVisible()
@@ -44,13 +44,20 @@ test('the editor inserts a subheading in the selected language without replacing
   const publicAfterEdits = await page.request.get('/api/creata/v1/public/articles/akku-vtoraya-zhizn')
   expect((await publicAfterEdits.json()).body.ru).not.toContain('История кафе')
   await page.setViewportSize({ width: 390, height: 850 })
-  await expect(live).toBeVisible()
+  await expect(live).toHaveCount(0)
+  await editor.getByRole('button', { name: 'Живой предпросмотр', exact: true }).click()
+  const mobilePreview = page.getByRole('dialog').getByRole('region', { name: 'Живой предпросмотр' })
+  await expect(mobilePreview).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(body).toHaveValue('Первый абзац.\n\n## История кафе\n\nВторой абзац.')
   expect(await editor.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true)
 })
 
 test('editor creates, edits, approves and publishes the same revision through the UI', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
-  await page.goto('/')
+  // The Today route opens an embedded editor; this scenario intentionally
+  // verifies the full standalone editor and its side-by-side preview.
+  await page.goto('/articles')
   await page.getByLabel('Роль', {exact:true}).selectOption('chief_editor')
   await page.getByRole('button', {name:'Войти в локальной разработке',exact:true}).click()
   await page.locator('.page-actions').getByRole('button', {name:'Новый материал',exact:true}).click()
@@ -79,7 +86,6 @@ test('editor creates, edits, approves and publishes the same revision through th
     await editor.getByLabel('Лид', {exact:true}).fill(`Lead ${lang}`)
     await editor.getByLabel('Краткое содержание', {exact:true}).fill(`Summary ${lang}`)
   }
-  await editor.getByRole('button', {name:'Живой предпросмотр',exact:true}).click()
   const live = editor.getByRole('region', {name:'Живой предпросмотр'})
   await expect(live.getByRole('heading', {name:'Section EN',exact:true})).toBeVisible()
   await expect(live.getByText('Publication date fixture', {exact:true})).toBeVisible()
@@ -94,7 +100,7 @@ test('editor creates, edits, approves and publishes the same revision through th
   for (const [tab, lang] of [['RU', 'ru'], ['ҚАЗ', 'kk'], ['EN', 'en']]) {
     await editor.getByRole('button', {name:tab,exact:true}).click()
     const popup = page.waitForEvent('popup')
-    await page.getByRole('link', {name:'Предпросмотр',exact:true}).click()
+    await page.getByRole('link', {name:'Предпросмотр сохранённой версии',exact:true}).click()
     const preview = await popup
     try {
       await expect(preview).toHaveURL(new RegExp(`/${lang}/preview/${articleId}$`))
@@ -103,12 +109,11 @@ test('editor creates, edits, approves and publishes the same revision through th
       await expect(preview.getByRole('link', {name:/Publication date fixture/}).locator('time')).toHaveAttribute('datetime', '2026-11-20T00:00:00Z')
     } finally { await preview.close() }
   }
-  await page.getByRole('button', {name:'На проверку',exact:true}).click()
-  await page.getByRole('dialog').getByRole('button', {name:'На проверку',exact:true}).click()
   await expect(page.locator('.page-actions .badge')).toHaveText('На проверке')
   await page.getByRole('button', {name:'Одобрить',exact:true}).click()
   await page.getByRole('dialog').getByRole('button', {name:'Одобрить',exact:true}).click()
   await expect(page.getByRole('button', {name:'Опубликовать',exact:true})).toBeEnabled()
+  await page.getByRole('button', {name:'Другие действия',exact:true}).click()
   await page.getByRole('button', {name:'Запланировать',exact:true}).click()
   const scheduledLocal = await page.evaluate(() => {
     const d=new Date(Date.now()+24*60*60*1000)
@@ -157,10 +162,16 @@ test('editor creates, edits, approves and publishes the same revision through th
     await expect(deliveries.getByRole('listitem')).toHaveCount(1)
   }
   await page.locator('.admin-scroll').evaluate(element=>element.scrollTo(0,0))
-  await page.screenshot({path:resolve(import.meta.dirname,'../../.runtime/screenshots/editor-ui-workflow.png'),fullPage:true})
+  await page.screenshot({path:resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'),'editor-ui-workflow.png'),fullPage:true})
+  await page.getByRole('button', {name:'Другие действия',exact:true}).click()
   await page.getByRole('button', {name:'Снять с публикации',exact:true}).click()
+  if(process.env.CREATA_P0_TEST_MODE==='1'){
+    await modal.getByLabel('Тип изменения',{exact:true}).selectOption('mandatory')
+    await modal.getByLabel('Комментарий редактора',{exact:true}).fill('Fixture recall: rights withdrawn')
+  }
   await page.getByRole('dialog').getByRole('button', {name:'Снять с публикации',exact:true}).click()
   await expect(page.locator('.page-actions .badge')).toHaveText('Снято с публикации')
+  expect((await page.request.get(`/api/creata/v1/public/articles/${encodeURIComponent(slug)}`)).status()).toBe(404)
   await page.goto('/today')
   await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible()
   await expect(page.locator('.kanban-column[data-status=unpublished] .story-card').filter({hasText:marker})).toHaveCount(1)
@@ -168,7 +179,7 @@ test('editor creates, edits, approves and publishes the same revision through th
     await page.setViewportSize({width,height:1000})
     await expect(page.locator('.kanban')).toBeVisible()
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
-    await page.screenshot({path:resolve(import.meta.dirname,`../../.runtime/screenshots/editorial-original-owner-${width}.png`)})
+    await page.screenshot({path:resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'),`editorial-original-owner-${width}.png`)})
   }
   expect(errors).toEqual([])
 })
@@ -189,7 +200,7 @@ test('Hermes source form persists an inactive source without starting collection
   const card=page.locator('.source-card').filter({has:page.getByRole('heading',{name,exact:true})})
   await expect(card).toBeVisible()
   await expect(card.getByRole('button',{name:'Выключен',exact:true})).toHaveAttribute('aria-pressed','false')
-  await page.screenshot({path:resolve(import.meta.dirname,'../../.runtime/screenshots/hermes-original-owner-desktop.png')})
+  await page.screenshot({path:resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'),'hermes-original-owner-desktop.png')})
   expect(errors).toEqual([])
 })
 
@@ -206,7 +217,8 @@ test('opportunity form preserves the photo and audience translations when editin
   }
   await modal.getByRole('button',{name:'RU',exact:true}).click()
   await modal.getByLabel('Организация',{exact:true}).fill('Creata UI test')
-  await modal.getByLabel('Дедлайн',{exact:true}).fill('2027-12-31T09:00')
+  if(process.env.CREATA_P0_TEST_MODE==='1')await modal.getByLabel('Точный срок из источника (RFC 3339 с часовым смещением)',{exact:true}).fill('2027-12-31T09:00:00+05:00')
+  else await modal.getByLabel('Дедлайн',{exact:true}).fill('2027-12-31T09:00')
   await modal.getByLabel('Ссылка',{exact:true}).fill('https://example.com/opportunity')
   await modal.getByLabel('Ссылка на фото',{exact:true}).fill('https://example.com/opportunity.jpg')
   await modal.getByRole('button',{name:'Сохранить',exact:true}).click()

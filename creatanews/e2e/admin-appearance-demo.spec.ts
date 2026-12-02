@@ -62,7 +62,9 @@ test('cats theme keeps the article editor and bank readable',async({page})=>{
   expect(await page.locator('.editor-main textarea').first().evaluate(el=>{
    const style=getComputedStyle(el)
    const luminance=(rgb:string)=>rgb.match(/\d+(?:\.\d+)?/g)!.slice(0,3).map(n=>Number(n)/255).reduce((sum,c,i)=>sum+(c<=.04045?c/12.92:((c+.055)/1.055)**2.4)*[.2126,.7152,.0722][i],0)
-   const a=luminance(style.color),b=luminance(style.backgroundColor);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+   const layers:number[][]=[];for(let node:Element|null=el;node;node=node.parentElement){const bg=getComputedStyle(node).backgroundColor.match(/\d+(?:\.\d+)?/g)?.map(Number);if(bg?.length){layers.push(bg);if((bg[3]??1)===1)break}}
+   let background=[255,255,255];for(const layer of layers.reverse()){const alpha=layer[3]??1;background=background.map((value,i)=>layer[i]*alpha+value*(1-alpha))}
+   const a=luminance(style.color),b=luminance(`rgb(${background.join(',')})`);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05)
   })).toBeGreaterThanOrEqual(4.5)
  }
  expect(errors).toEqual([])

@@ -118,7 +118,7 @@ func postizSupport(provider string) string {
 
 func (s *Server) loadPostizChannels(ctx context.Context, allowLastKnown bool) ([]postizChannel, error) {
 	p := s.postiz
-	if p.key == "" {
+	if s.Config.p0DeliveryDisabled() || p.key == "" {
 		return []postizChannel{}, nil
 	}
 	p.mu.Lock()
@@ -174,7 +174,7 @@ func (s *Server) postizChannels(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return errStatus(502, "Cannot read Postiz channels")
 	}
-	respond(w, 200, Doc{"configured": s.postiz.key != "", "mode": s.postiz.mode, "items": channels})
+	respond(w, 200, Doc{"configured": !s.Config.p0DeliveryDisabled() && s.postiz.key != "", "mode": s.postiz.mode, "items": channels})
 	return nil
 }
 
@@ -195,6 +195,9 @@ func (s *Server) postizTargets(ctx context.Context, u Doc, articleID string, d D
 	}
 	if len(items) == 0 {
 		return nil, nil
+	}
+	if s.Config.p0DeliveryDisabled() {
+		return nil, errStatus(409, "External delivery is not admitted")
 	}
 	if d["action"] != "publish" && d["action"] != "schedule" {
 		return nil, errStatus(400, "Postiz targets require publication or scheduling")

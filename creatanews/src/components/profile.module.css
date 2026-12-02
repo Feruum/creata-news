@@ -4,6 +4,168 @@
   scroll-margin-top: 84px;
 }
 
+.identity {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.cover {
+  position: relative;
+  min-height: clamp(150px, 24vw, 258px);
+  isolation: isolate;
+  background: #25214c;
+}
+
+.coverImage { object-fit: cover; object-position: center; }
+.defaultCover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #342a68;
+}
+
+.defaultCover::before, .defaultCover::after {
+  position: absolute;
+  width: min(90vw, 660px);
+  aspect-ratio: 1;
+  right: -7%;
+  top: -115%;
+  border: 1px solid #a6a0ff75;
+  border-radius: 50%;
+  content: '';
+}
+
+.defaultCover::after {
+  right: 16%;
+  top: -85%;
+  background: #4b44f63d;
+}
+
+.coverActions {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 16px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mediaButton, .mediaIcon, .avatarEdit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: .83rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.mediaButton { max-width: 100%; text-align: start; }
+.mediaButton > svg, .mediaIcon > svg { flex: none; }
+.mediaIcon, .avatarEdit { width: 44px; padding: 0; flex: none; }
+.mediaButton:hover:not(:disabled), .mediaIcon:hover:not(:disabled), .avatarEdit:hover:not(:disabled) { background: var(--soft); color: var(--accent); }
+
+.identityBody {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 clamp(16px, 3.2vw, 32px) 24px;
+}
+
+.identityPerson {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: clamp(12px, 2vw, 22px);
+  min-width: 0;
+}
+
+.avatarShell {
+  --avatar-size: clamp(94px, 12vw, 132px);
+  position: relative;
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  margin-top: -42px;
+}
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  border: 5px solid var(--panel);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 700;
+}
+
+.avatarImage { object-fit: cover; }
+.avatarEdit {
+  position: absolute;
+  right: -3px;
+  bottom: 0;
+  border-radius: 50%;
+}
+
+.identityName { min-width: 0; padding-top: 17px; }
+.identityName > p { color: var(--muted); font-size: .82rem; font-weight: 650; }
+.identityName > h1 {
+  margin: 4px 0 0;
+  font-size: clamp(1.65rem, 3.8vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.09;
+  overflow-wrap: anywhere;
+}
+
+.removeAvatar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--muted);
+  font-size: .79rem;
+  text-align: start;
+}
+
+.removeAvatar svg { flex: none; }
+.removeAvatar:hover:not(:disabled) { color: var(--accent); }
+.identityLaunch {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 7px;
+  max-width: 100%;
+  padding-top: 19px;
+}
+
+.identityLaunch :global(.button) { align-self: flex-end; font-size: .87rem; }
+.identityLaunch p { color: var(--muted); font-size: .75rem; text-align: right; }
+.mediaFeedback { padding: 10px clamp(16px, 3.2vw, 32px); border-top: 1px solid var(--line); }
+.mediaFeedback p { max-width: none; font-size: .84rem; }
+.digest { margin-top: 28px; scroll-margin-top: 84px; }
+.digestHeading { display: flex; align-items: center; gap: 12px; }
+.digestHeading h2 { font-size: clamp(1.3rem, 3vw, 1.75rem); font-weight: 650; }
+.digestHeading p { margin-top: 3px; color: var(--muted); font-size: .8rem; }
+
 .hero {
   position: relative;
   display: flex;
@@ -14,6 +176,7 @@
   border-radius: 20px;
   color: #fff;
   background: #25214c;
+  scroll-margin-top: 84px;
 }
 
 .hero .heroImage {
@@ -68,7 +231,7 @@
 
 .steps ol {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -99,6 +262,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(230px, 290px);
   align-items: start;
   gap: 18px;
+  margin-top: 22px;
 }
 
 .settings, .side { min-width: 0; }
@@ -242,10 +406,22 @@
   .heroContent p { max-width: 26ch; }
   .layout { grid-template-columns: 1fr; }
   .steps { margin: 12px 0 14px; }
+  .identityBody { flex-wrap: wrap; gap: 9px; padding-bottom: 15px; }
+  .identityPerson { flex: 1 1 100%; }
+  .identityLaunch { flex: 1 1 100%; padding-top: 4px; }
+  .identityLaunch :global(.button) { align-self: stretch; }
+  .identityLaunch p { text-align: center; }
 }
 
 @media (max-width: 460px) {
-  .hero { border-radius: 14px; }
+  .hero, .identity { border-radius: 14px; }
+  .coverActions { top: 10px; right: 10px; left: 10px; }
+  .mediaButton { gap: 6px; padding-inline: 9px; font-size: .75rem; }
+  .avatarShell { --avatar-size: 92px; margin-top: -39px; }
+  .avatarEdit { width: 44px; height: 44px; right: -2px; }
+  .identityName { padding-top: 12px; }
+  .identityName > h1 { font-size: 1.6rem; }
+  .removeAvatar { font-size: .72rem; }
   .steps ol { display: flex; flex-wrap: wrap; }
   .steps li { flex: 1 1 auto; max-inline-size: 100%; }
   .steps a { gap: 3px; padding-inline: 8px; font-size: .75rem; }
@@ -255,3 +431,14 @@
   .choice { min-height: 46px; }
   .save > button { width: 100%; justify-content: center; }
 }
+
+/* Full media surfaces share the existing upload controls. */
+.coverPicker { width: 100%; height: 100%; border: 0; padding: 0; cursor: pointer; }
+.coverPicker:disabled, .avatar:disabled { cursor: not-allowed; }
+.coverPicker:focus-visible { outline: 3px solid #d0cbff; outline-offset: -5px; }
+.coverActions { pointer-events: none; }
+.coverActions > button { pointer-events: auto; }
+.avatar { padding: 0; cursor: pointer; }
+.avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media(hover:hover) and (pointer:fine){.coverPicker:not(:disabled):hover{filter:brightness(1.08)}.avatar:not(:disabled):hover{box-shadow:0 0 0 2px var(--accent)}}
+.directSettings { margin-top: 16px; }

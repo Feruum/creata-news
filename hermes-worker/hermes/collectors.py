@@ -43,14 +43,19 @@ def collect(source,check=False):
     if kind!='website':raise ValueError('Unsupported source type')
     root=page(url)
     items=[]
-    if root['title'] and len(root['text'])>100:items.append({**{k:root[k] for k in ('url','title','text','publishedAt','author') if k in root},'locale':locale})
+    def collected_page(item):
+        return {**{key: item[key] for key in ('url', 'title', 'text', 'publishedAt', 'author') if key in item}, 'locale': locale}
+
     if not check and not source.get('singlePage',False):
         for link in root['links'][:20]:
             if link==normalize_url(url):continue
             try:
                 item=page(link)
-                if item['title'] and len(item['text'])>200:items.append({**{k:item[k] for k in ('url','title','text','publishedAt','author') if k in item},'locale':locale})
+                if item['title'] and len(item['text']) > 200:
+                    items.append(collected_page(item))
             except (ValueError,RuntimeError,OSError):continue
+    if root['title'] and len(root['text']) > 100 and (not items or root.get('articlePage')):
+        items.insert(0, collected_page(root))
     return {'items':items,'checked':check}
 
 async def collect_telegram(source,check):

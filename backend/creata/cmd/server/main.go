@@ -46,6 +46,7 @@ func main() {
 		if e != nil {
 			log.Fatal(e)
 		}
+		cfg.VerificationInstance = *testSchema
 	}
 	store, e := news.Open(ctx, cfg.DatabaseURL)
 	if e != nil {

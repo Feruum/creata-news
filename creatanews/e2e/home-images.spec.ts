@@ -4,6 +4,7 @@ test.use({baseURL:process.env.CREATA_HOME_TEST_URL,reducedMotion:'reduce'})
 test.skip(!process.env.CREATA_HOME_TEST_URL,'Requires the local homepage preview')
 
 test('homepage uses distinct article photos while article and listing media stay unchanged',async({page})=>{
+ test.skip(!process.env.CREATA_DEMO_TEST_URL&&!process.env.CREATA_FULL_DEMO_TEST_URL,'Exact Ucode/Hong Kong media mapping belongs to the committed demo fixture')
  const errors:string[]=[]
  page.on('pageerror',error=>errors.push(error.message))
  await page.setViewportSize({width:1440,height:1000})
@@ -41,4 +42,18 @@ test('homepage photos work on mobile, in filters and in its popular menu',async(
  await page.locator('.home-menu-popular > summary').click()
  await expect(page.locator('.home-menu-popular img[src*="/maps/"]')).toHaveCount(0)
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
+})
+
+
+test('live homepage renders actual published story media without fixture-specific names',async({page})=>{
+ test.skip(!process.env.CREATA_WEB_TEST_URL||Boolean(process.env.CREATA_DEMO_TEST_URL),'Requires the isolated live homepage fixture')
+ await page.goto('/ru/v2')
+ const cards=page.getByTestId('home-story-rail').locator('article')
+ await expect(cards.first()).toBeVisible()
+ const images=cards.locator('img')
+ expect(await images.count()).toBeGreaterThan(0)
+ for(const img of await images.all()){
+  await img.evaluate(node=>{(node as HTMLImageElement).loading='eager'})
+  await expect.poll(()=>img.evaluate(node=>(node as HTMLImageElement).complete&&(node as HTMLImageElement).naturalWidth>0)).toBe(true)
+ }
 })

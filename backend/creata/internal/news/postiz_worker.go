@@ -20,7 +20,7 @@ type postizJob struct {
 }
 
 func (s *Server) RunPostiz(ctx context.Context) {
-	if s.postiz.key == "" {
+	if s.Config.p0DeliveryDisabled() || s.postiz.key == "" {
 		return
 	}
 	ticker := time.NewTicker(2 * time.Second)
@@ -38,7 +38,7 @@ func (s *Server) RunPostiz(ctx context.Context) {
 }
 
 func (s *Server) postizTick(ctx context.Context) error {
-	if s.postiz.key == "" {
+	if s.Config.p0DeliveryDisabled() || s.postiz.key == "" {
 		return nil
 	}
 	// A withdrawal or correction may commit while a rate-limited create is

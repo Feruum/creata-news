@@ -60,6 +60,11 @@ func (s *Server) articlesPublic(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if !s.Config.StoryDevelopmentEnabled {
+		for i, article := range page.Items {
+			page.Items[i] = withoutStoryExtras(article)
+		}
+	}
 	respond(w, 200, page)
 	return nil
 }
@@ -189,8 +194,13 @@ func (s *Server) articlePublic(w http.ResponseWriter, r *http.Request) error {
 				AND jsonb_typeof(v.data -> 'note') = 'string' AND v.data ->> 'note' <> ''
 		), '[]'::jsonb)
 		FROM creata_records p `+publicAuthorJoin+`
-		WHERE p.kind = 'publication' AND p.data ->> 'slug' = $1 AND jsonb_typeof(p.data -> 'slug') = 'string'
-		ORDER BY p.created_at DESC, p.id
+		WHERE p.kind = 'publication' AND (
+            (p.data ->> 'slug' = $1 AND jsonb_typeof(p.data -> 'slug') = 'string') OR
+            p.id = (SELECT CASE WHEN count(DISTINCT active.id)=1 THEN min(active.id) END
+              FROM creata_records v JOIN creata_records active ON active.kind='publication' AND active.id=v.data->>'articleId'
+              WHERE v.kind='publication_version' AND v.data->>'slug'=$1)
+        )
+		ORDER BY (p.data->>'slug'=$1) DESC NULLS LAST, p.created_at DESC, p.id
 		LIMIT 1`, r.PathValue("slug")).Scan(&article, &author, &corrections)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errStatus(404, "Article not found")
@@ -198,7 +208,10 @@ func (s *Server) articlePublic(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	public := publicArticleWithAuthor(article, author)
+	if lang := r.URL.Query().Get("locale"); lang != "" && (!has([]string{"ru", "kk", "en"}, lang) || !readablePublicationLocale(article, lang)) {
+		return errStatus(404, "Article translation not found")
+	}
+	public := s.visibleArticle(publicArticleWithAuthor(article, author))
 	public["corrections"] = corrections
 	respond(w, 200, public)
 	return nil

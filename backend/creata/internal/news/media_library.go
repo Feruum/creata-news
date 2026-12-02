@@ -287,6 +287,19 @@ func (s *Server) importContentAssets(ctx context.Context, b []byte, assetDir str
 	urlUpdates := []Doc{}
 	metadataUpdates := []Doc{}
 	for _, d := range existing {
+		if s.Config.p0Release() && protectedIssuePath(str(d["legacyPath"])) {
+			legacy := str(d["legacyPath"])
+			old := str(d["url"])
+			if old != legacy {
+				if old != "" {
+					replacements[old] = legacy
+				}
+				d["url"] = legacy
+				urlUpdates = append(urlUpdates, d)
+			}
+			byPath[legacy] = d
+			continue
+		}
 		// Local development ports may change. Keep persisted references pointing
 		// to the current API without changing CDN URLs or external source links.
 		if s.Config.S3Endpoint == "" {
@@ -356,6 +369,9 @@ func (s *Server) importContentAssets(ctx context.Context, b []byte, assetDir str
 			return e
 		}
 		key := "imports/" + hash(legacy+":"+hash(string(data))) + ext
+		if s.Config.p0Release() && protectedIssuePath(legacy) {
+			key = "protected-issues/01/" + hash(legacy+":"+hash(string(data))) + ext
+		}
 		reservationID, e := s.reserveMediaObject(ctx, key)
 		if e != nil {
 			return e
@@ -379,6 +395,9 @@ func (s *Server) importContentAssets(ctx context.Context, b []byte, assetDir str
 		}
 		if e != nil {
 			return e
+		}
+		if s.Config.p0Release() && protectedIssuePath(legacy) {
+			location = legacy
 		}
 		d := Doc{"id": "import-" + hash(legacy), "url": location, "key": key, "mime": mime, "bytes": len(data), "legacyPath": legacy, "caption": legacy, "credit": "Imported Creata publication", "rights": "Legacy import: rights and photographer require editorial review", "needsRightsReview": true, "revision": 1, "createdAt": now()}
 		inspectSocialMedia(d, data)

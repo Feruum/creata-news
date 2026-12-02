@@ -1,4 +1,4 @@
-import { ApiError, type Article, type Author, type AuthState, type Category, type Digest, type Job, type Launch, type MediaAsset, type NewspaperIssue, type NewspaperPublication, type Opportunity, type Settings, type SitePage, type Story, type StoryFollowUp, type User } from '@creata/contracts'
+import { ApiError, type Article, type Author, type AuthState, type Category, type Digest, type Job, type Launch, type LaunchSubmission, type MediaAsset, type NewspaperIssue, type NewspaperPublication, type Opportunity, type Settings, type SitePage, type Story, type StoryFollowUp, type User } from '@creata/contracts'
 
 export const DEMO_PIPELINE_KEY = 'creata:pipeline-demo:v1'
 export const DEMO_PIPELINE_EVENT = 'creata:pipeline-demo:change'
@@ -16,6 +16,8 @@ export interface FollowedStoryState {
  seenStoryUpdateIds:Record<string,string[]>
 }
 export interface DemoState {
+ launchSubmissions: Array<LaunchSubmission & {ownerId:string}>
+ articleCreateRequests?: Record<string,{articleId:string;fingerprint:string}>
  followedStories:Record<string,string[]>
  seenStoryUpdateIds:Record<string,FollowedStoryState['seenStoryUpdateIds']>
  storyFollowUps:Record<string,Pick<StoryFollowUp,'assigneeId'|'dueDate'|'updatedAt'>>
@@ -32,4 +34,4 @@ export function canPublish(user:User,article:Article) {return user.roles.include
 export function validUrl(value:unknown) {try {const url=new URL(String(value));if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw Error();return url.href}catch{fail(400,'Укажите корректную ссылку HTTP или HTTPS','invalid_url')}}
 export function pick(body:Body,keys:string[]) {return Object.fromEntries(keys.filter(k=>body[k]!==undefined).map(k=>[k,clone(body[k])]))}
 export function list<T>(items:T[]) {return {items,total:items.length}}
-export function makeContext(state:DemoState,time:number):Context {const iso=new Date(time).toISOString();const id=(kind:string)=>`demo-${kind}-${++state.sequence}`;return {state,time,iso,id,audit:(action,targetId,detail)=>{state.audit.unshift({id:id('audit'),actorId:state.session.user?.id||'demo-hermes',action,targetId,createdAt:iso,...(detail===undefined?{}:{detail})})}}}
+export function makeContext(state:DemoState,time:number,actorId?:string):Context {const iso=new Date(time).toISOString();const id=(kind:string)=>`demo-${kind}-${++state.sequence}`;return {state,time,iso,id,audit:(action,targetId,detail)=>{state.audit.unshift({id:id('audit'),actorId:actorId||state.session.user?.id||'demo-hermes',action,targetId,createdAt:iso,...(detail===undefined?{}:{detail})})}}}

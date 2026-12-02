@@ -30,3 +30,13 @@ export function deliveryFailure(error:unknown,sent:number):{error:string;retryAf
   if(e.error_code)return {error:e.description||'Telegram delivery rejected',unknown:sent>0}
   return {error:'Telegram delivery outcome unknown',unknown:true}
 }
+
+export function p0DeliveryFailure(error:unknown):{error:string;retryAfterSeconds?:number;unknown:boolean;failureKind:'rate_limited'|'definitive_rejection'|'unknown'}{
+ const e=error as {error_code?:number;parameters?:{retry_after?:number};description?:string}
+ if(e?.error_code===429){
+  const delay=e.parameters?.retry_after
+  return {error:'Telegram rate limit',retryAfterSeconds:Number.isFinite(delay)&&delay!>0?Math.ceil(delay!):60,unknown:false,failureKind:'rate_limited'}
+ }
+ if(e?.error_code&&e.error_code>=400&&e.error_code<500)return {error:e.description||'Telegram delivery rejected',unknown:false,failureKind:'definitive_rejection'}
+ return {error:'Telegram delivery outcome unknown',unknown:true,failureKind:'unknown'}
+}

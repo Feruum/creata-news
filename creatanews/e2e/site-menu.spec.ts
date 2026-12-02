@@ -101,7 +101,7 @@ test('the regions menu offers Central Asia and combines legacy country names in 
   const opener=page.getByRole('button',{name:'Открыть меню'})
   const regions=page.locator('#creata-menu').getByRole('navigation',{name:'Регионы'})
   await opener.click()
-  await expect(regions.getByRole('link')).toHaveText(['Центральная Азия','Казахстан','Кыргызстан','Таджикистан','Туркменистан','Узбекистан'])
+  await expect(regions.getByRole('link')).toHaveText(['Мир в историях','Центральная Азия','Казахстан','Кыргызстан','Таджикистан','Туркменистан','Узбекистан'])
 
   await regions.getByRole('link',{name:'Центральная Азия',exact:true}).click()
   await expect(page).toHaveURL('/ru/latest?region=central-asia')

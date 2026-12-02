@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -15,21 +16,53 @@ def normalize_url(url):
     query=sorted((k,v) for k,v in parse_qsl(p.query,keep_blank_values=True) if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid'))
     return urlunsplit((p.scheme.lower(),host,p.path or '/',urlencode(query),''))
 
+@dataclass
+class ArticleSection:
+    heading: list[str] = field(default_factory=list)
+    parts: list[str] = field(default_factory=list)
+    metadata: dict[str, str] = field(default_factory=dict)
+    inline_date: str | None = None
+
+
 class ArticleParser(HTMLParser):
     ignored={'script','style','nav','footer','header','aside','noscript','svg','form','button'}
+    article_ignored=ignored - {'header'}
     breaks={'p','div','section','h1','h2','h3','li','br','blockquote','article','main'}
     void={'br','img','meta','link','hr','input','source','wbr','area','base','embed','param','track','col'}
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.stack=[];self.parts=[];self.article=[];self.title=[];self.heading=[];self.links=[];self.description='';self.metadata={}
+        self.stack=[];self.parts=[];self.article=[];self.title=[];self.heading=[];self.links=[];self.content_links=[];self.description='';self.metadata={}
+        self.sections: list[ArticleSection] = []
+        self.current_article: ArticleSection | None = None
+        self.inline_date = None
+
     def handle_starttag(self,tag,attrs):
         attrs=dict(attrs)
-        if tag=='a' and attrs.get('href'):self.links.append(attrs['href'])
-        if tag=='meta' and attrs.get('name')=='description':self.description=attrs.get('content','')
-        if tag=='meta':
-            key=attrs.get('name') or attrs.get('property') or attrs.get('itemprop','')
-            if key:self.metadata[key.lower()]=attrs.get('content','')
-        if tag=='time' and attrs.get('datetime') and 'datepublished' not in self.metadata:self.metadata['datepublished']=attrs['datetime']
+        in_article = 'article' in self.stack
+        ignored = self.article_ignored if in_article else self.ignored
+        in_navigation = any(parent in ignored for parent in self.stack)
+        section = self.current_article if self.stack.count('article') == 1 else None
+        if tag == 'article' and not in_article and not in_navigation:
+            self.current_article = ArticleSection()
+            self.sections.append(self.current_article)
+        if tag == 'a' and attrs.get('href') and not in_navigation:
+            links = self.content_links if in_article or 'main' in self.stack else self.links
+            links.append(attrs['href'])
+        if tag == 'meta' and not in_navigation:
+            key = (attrs.get('name') or attrs.get('property') or attrs.get('itemprop') or '').lower()
+            if key:
+                value = attrs.get('content', '')
+                if not any(parent in self.stack for parent in ('main', 'article', 'section')):
+                    self.metadata[key] = value
+                    if key == 'description':
+                        self.description = value
+                elif section is not None:
+                    section.metadata.setdefault(key, value)
+        if tag == 'time' and not in_navigation and attrs.get('datetime'):
+            if section is not None and section.inline_date is None:
+                section.inline_date = attrs['datetime']
+            elif not in_article and self.inline_date is None:
+                self.inline_date = attrs['datetime']
         if tag not in self.void:self.stack.append(tag)
         if tag in self.breaks:self._append('\n')
     def handle_endtag(self,tag):
@@ -37,12 +70,21 @@ class ArticleParser(HTMLParser):
         if tag in self.stack:
             pos=len(self.stack)-1-self.stack[::-1].index(tag)
             del self.stack[pos:]
+            if 'article' not in self.stack:
+                self.current_article = None
     def _append(self,text):
-        if any(t in self.ignored for t in self.stack):return
+        ignored = self.article_ignored if 'article' in self.stack else self.ignored
+        if any(t in ignored for t in self.stack):return
         if 'title' in self.stack:self.title.append(text);return
         self.parts.append(text)
         if 'article' in self.stack or 'main' in self.stack:self.article.append(text)
-        if 'h1' in self.stack:self.heading.append(text)
+        section = self.current_article if self.stack.count('article') == 1 else None
+        if section is not None:
+            section.parts.append(text)
+        if 'h1' in self.stack:
+            self.heading.append(text)
+            if section is not None:
+                section.heading.append(text)
     def handle_data(self,data):self._append(data)
 
 def clean_text(value):
@@ -50,20 +92,36 @@ def clean_text(value):
 
 def extract_html(html,url):
     parser=ArticleParser();parser.feed(html)
-    text=clean_text(''.join(parser.article or parser.parts))
-    title=clean_text(''.join(parser.heading or parser.title))
+    titled_sections = [section for section in parser.sections if clean_text(''.join(section.heading))]
+    primary = titled_sections[0] if len(titled_sections) == 1 else None
+    section = primary or (parser.sections[0] if len(parser.sections) == 1 else None)
+    page_date = publication_date(parser.metadata)
+    article_page = parser.metadata.get('og:type', '').lower() == 'article' or bool(page_date) or primary is not None
+    parts = section.parts if article_page and section is not None else parser.article or parser.parts
+    text=clean_text(''.join(parts))
+    heading = primary.heading if primary is not None else parser.heading
+    title=clean_text(''.join(heading or parser.title))
     links=[]
-    for href in parser.links:
+    for href in parser.content_links + parser.links:
         try:
             target=normalize_url(urljoin(url,href))
             if urlsplit(target).netloc==urlsplit(normalize_url(url)).netloc and target not in links:links.append(target)
         except ValueError:continue
     result={'title':title[:500], 'text':text[:100000], 'links':links[:100], 'url':normalize_url(url), 'description':parser.description}
-    date=parse_date(parser.metadata.get('article:published_time') or parser.metadata.get('datepublished') or parser.metadata.get('pubdate'))
-    if date:result['publishedAt']=date
-    author=parser.metadata.get('author') or parser.metadata.get('article:author')
+    result['articlePage'] = article_page
+    metadata = section.metadata if article_page and section is not None else {}
+    date = page_date or publication_date(metadata)
+    if not date and article_page:
+        date = parse_date(section.inline_date if section is not None else parser.inline_date)
+    if date:
+        result['publishedAt'] = date
+    author = parser.metadata.get('author') or parser.metadata.get('article:author') or metadata.get('author') or metadata.get('article:author')
     if author:result['author']=author[:500]
     return result
+
+def publication_date(metadata):
+    return parse_date(metadata.get('article:published_time') or metadata.get('datepublished') or metadata.get('pubdate'))
+
 
 def parse_date(value):
     if not value:return None

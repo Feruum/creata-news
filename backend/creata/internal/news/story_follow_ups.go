@@ -11,10 +11,10 @@ import (
 )
 
 func (s *Server) storyFollowUpRoutes() {
-	s.handle("GET "+base+"/admin/story-follow-ups", s.storyFollowUps)
-	s.handle("GET "+base+"/admin/articles/{id}/follow-up", s.getStoryFollowUp)
-	s.handle("PUT "+base+"/admin/articles/{id}/follow-up", s.mutateStoryFollowUp)
-	s.handle("DELETE "+base+"/admin/articles/{id}/follow-up", s.mutateStoryFollowUp)
+	s.handle("GET "+base+"/admin/story-follow-ups", s.storyDevelopmentRoute(s.storyFollowUps))
+	s.handle("GET "+base+"/admin/articles/{id}/follow-up", s.storyDevelopmentRoute(s.getStoryFollowUp))
+	s.handle("PUT "+base+"/admin/articles/{id}/follow-up", s.storyDevelopmentRoute(s.mutateStoryFollowUp))
+	s.handle("DELETE "+base+"/admin/articles/{id}/follow-up", s.storyDevelopmentRoute(s.mutateStoryFollowUp))
 }
 
 func storyFollowUpItem(article, schedule Doc, assigneeName string) Doc {

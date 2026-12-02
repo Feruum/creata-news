@@ -25,7 +25,11 @@ test('public brand fonts and audit fixes hold from mobile to desktop in every lo
    expect(await page.getByTestId('home-latest').locator('li:visible').count()).toBe(width<700?4:8)
    await expect(page.locator('header a[href$="/v2"]')).toHaveCount(0)
    const articleImages=page.locator('main .article-card img, [data-testid=home-lead] img, [data-testid=home-secondary] img, .classic-home-feature-band img, [data-opportunity-id] img, [data-component=creata-popular] img')
-   for(const image of await articleImages.all())expect(await image.getAttribute('alt')).toBeTruthy()
+   for(const image of await articleImages.all()){
+    // Intentional duplicate thumbnails are hidden from assistive technology.
+    if(await image.evaluate(node=>Boolean(node.closest('[aria-hidden=true]'))))continue
+    expect(await image.getAttribute('alt')).toBeTruthy()
+   }
    if(width<700){
     const touch=await page.evaluate(()=>[...document.querySelectorAll('.site-header button,.site-header a,.bottom-nav a,main button,main a,.classic-home-footer a,.preview-banner a,.preview-banner button')].filter(node=>node instanceof HTMLElement&&node.checkVisibility()&&!node.closest('[aria-hidden=true]')&&node.getBoundingClientRect().width>1&&node.getBoundingClientRect().height>1).map(node=>({label:node.textContent?.trim().slice(0,25)||node.getAttribute('aria-label'),width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height})).filter(r=>r.width<43.9||r.height<43.9))
     expect(touch,`${locale} ${width}px undersized controls`).toEqual([])

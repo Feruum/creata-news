@@ -6,6 +6,8 @@ import { siteOrigin } from '@/lib/api'
 import {demoMode} from '@/demo/config'
 import './globals.css'
 import '@creata/brand/public.css'
+import '@creata/brand/pet.css'
+import { CreataPet } from '@creata/brand/pet'
 import '@/shared/styles/original-shell.css'
 import '@/shared/styles/themes.css'
 import '@/shared/styles/creata-adaptation.css'
@@ -17,4 +19,4 @@ import '@/shared/styles/home-motion.css'
 import '@/shared/styles/creata-typography.css'
 import { initializeTheme } from '@/shared/lib/theme'
 export const metadata: Metadata = {metadataBase:new URL(siteOrigin()),...(demoMode?{robots:{index:false,follow:false}}:{}),title:{default:'Creata News — News that moves you to act',template:'%s · Creata News'},description:'News, ideas and opportunities for the next generation of creators.',openGraph:{siteName:'Creata News',type:'website'},twitter:{card:'summary_large_image'}}
-export default async function RootLayout({children}: {children:ReactNode}) {const saved=(await headers()).get('x-creata-locale')||(await cookies()).get('creata-locale')?.value;return <html lang={saved&&isLocale(saved)?saved:'ru'} data-scroll-behavior='smooth' suppressHydrationWarning><head><script dangerouslySetInnerHTML={{__html:initializeTheme}}/></head><body>{children}</body></html>}
+export default async function RootLayout({children}: {children:ReactNode}) {const saved=(await headers()).get('x-creata-locale')||(await cookies()).get('creata-locale')?.value;return <html lang={saved&&isLocale(saved)?saved:'ru'} data-scroll-behavior='smooth' suppressHydrationWarning><head><script dangerouslySetInnerHTML={{__html:initializeTheme}}/></head><body>{children}<CreataPet publicSite/></body></html>}

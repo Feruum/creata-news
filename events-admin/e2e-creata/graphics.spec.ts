@@ -37,7 +37,7 @@ test('editor imports financial data, verifies a revision, publishes chart and wi
   await expect(page.getByText('Редакция 2',{exact:true})).toBeVisible()
   const data=await(await context.request.get(`${origin}/api/creata/v1/admin/articles/${id}`)).json()
   expect(data.graphic.series[0].values).toEqual([100,120]);expect(data.graphic.verified).toBe(true)
-  const screenshotDirectory=resolve(import.meta.dirname,'../../.runtime/screenshots')
+  const screenshotDirectory=resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'))
   mkdirSync(screenshotDirectory,{recursive:true})
   await page.screenshot({path:resolve(screenshotDirectory,'charts-editor-desktop.png'),fullPage:true})
   for(const action of ['Одобрить','Опубликовать']){
@@ -69,7 +69,11 @@ test('editor imports financial data, verifies a revision, publishes chart and wi
    if(width===360)await reader.screenshot({path:resolve(screenshotDirectory,'charts-detail-mobile.png'),fullPage:true})
   }
   await readerContext.close();expect(errors).toEqual([])
+  const article=await (await context.request.get(`${origin}/api/creata/v1/admin/articles/${id}`)).json()
+  const withdrawn=await context.request.post(`${origin}/api/creata/v1/admin/articles/${id}/actions`,{headers,data:{action:'unpublish',expectedRevision:article.revision,note:'Development UI chart withdrawal',...(process.env.CREATA_P0_TEST_MODE==='1'?{recallKind:'ordinary'}:{})}})
+  await expect(withdrawn).toBeOK()
+  expect((await context.request.get(`${origin}/api/creata/v1/public/articles/${encodeURIComponent(article.slug)}`)).status()).toBe(404)
  }finally{
-  if(id){const root=`${origin}/api/creata/v1/admin/articles/${id}`,requestHeaders={...headers,Cookie:cookie,'Content-Type':'application/json'},current=await(await fetch(root,{headers:requestHeaders,signal:AbortSignal.timeout(5000)})).json();for(const action of [...(current.publishedRevision?['unpublish']:[]),'reject'])await fetch(root+'/actions',{method:'POST',headers:requestHeaders,body:JSON.stringify({action,expectedRevision:current.revision,note:'Development UI verification complete'}),signal:AbortSignal.timeout(5000)})}
+  if(id){const root=`${origin}/api/creata/v1/admin/articles/${id}`,requestHeaders={...headers,Cookie:cookie,'Content-Type':'application/json'},current=await(await fetch(root,{headers:requestHeaders,signal:AbortSignal.timeout(5000)})).json();for(const action of [...(current.status==='published'?['unpublish']:[]),'reject'])await fetch(root+'/actions',{method:'POST',headers:requestHeaders,body:JSON.stringify({action,expectedRevision:current.revision,note:'Development UI verification complete',...(process.env.CREATA_P0_TEST_MODE==='1'&&action==='unpublish'?{recallKind:'ordinary'}:{})}),signal:AbortSignal.timeout(5000)})}
  }
 })

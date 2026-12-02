@@ -1,0 +1,6 @@
+.admin-demo-notice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 14px; padding: 9px 12px; margin-bottom:14px; }
+.admin-demo-notice > p { margin:0; max-width:68ch; font-size:12px; line-height:1.45; }
+.admin-demo-links { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; font-size:12px; }
+.admin-demo-links .button { min-height:28px; padding:4px 7px; }
+@media(max-width:600px) { .admin-demo-notice { padding:8px 10px; margin-bottom:12px; } .admin-demo-links { gap:3px 10px; } }
+@media(max-width:600px) { .admin-demo-reset span { display:none; } .admin-demo-reset { width:32px; min-height:32px; padding:0; } }

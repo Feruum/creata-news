@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { notFound } from 'next/navigation'
+import { notFound,permanentRedirect } from 'next/navigation'
 import { ArticleView } from '@/components/article-view'
 import { StateMessage } from '@/components/state-message'
 import { getArticleCards,getCategories,getOpportunities,PublicApiError,serverApi } from '@/lib/api'
 import { copy,isLocale,localize } from '@/lib/i18n'
 import type { Article } from '@/lib/models'
 import { publicArticles } from '@/lib/content'
+import {publishedArticleMetadata,translatedArticleLocales,articlePublicPath,newsArticleStructuredData} from '@/lib/public-seo'
 import {demoMode} from '@/demo/config'
 import {DemoArticleReader} from '@/demo/article-reader'
 
@@ -31,14 +32,7 @@ export async function generateMetadata({params}:{params:ArticleParams}):Promise<
  const {locale,slug}=await articleRoute(params)
  try{
   const article=await articleBySlug(slug)
-  const title=localize(article.title,locale)
-  const path=`/articles/${encodeURIComponent(article.slug)}`
-  return{
-   title,
-   description:localize(article.lead,locale),
-   alternates:{canonical:`/${locale}${path}`,languages:{ru:`/ru${path}`,kk:`/kk${path}`,en:`/en${path}`}},
-   openGraph:{type:'article',title,description:localize(article.lead,locale),publishedTime:article.publishedAt,images:article.media?.url?[article.media.url]:[]},
-  }
+  return publishedArticleMetadata(article,locale)
  }catch{return{title:copy[locale].notFound,robots:{index:false,follow:false}}}
 }
 export default async function Page({params}:{params:ArticleParams}) {
@@ -51,13 +45,14 @@ export default async function Page({params}:{params:ArticleParams}) {
    if (error instanceof PublicApiError && error.status === 404) notFound()
    return <StateMessage locale={locale} error/>
  }
- if (article.status !== 'published') notFound()
+ if (!translatedArticleLocales(article).includes(locale)) notFound()
+ if(article.slug!==slug||article.format==='graphic')permanentRedirect('/'+locale+articlePublicPath(article))
  const [categories, related, opportunities] = await Promise.all([
    getCategories(),
    getArticleCards(locale, {category: article.categoryId, limit: '6'}),
    getOpportunities(locale, article.opportunityIds ?? []),
  ])
- return <ArticleView article={article} locale={locale} categories={categories.data}
+ return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:newsArticleStructuredData(article,locale)}}/><ArticleView article={article} locale={locale} categories={categories.data}
    opportunities={opportunities.data.filter(o=>article.opportunityIds?.includes(o.id)&&o.status==='approved'&&new Date(o.deadline).valueOf()>Date.now())}
-   related={publicArticles(related.data,locale).filter(item=>item.id!==article.id).slice(0,5)}/>
+   related={publicArticles(related.data,locale).filter(item=>item.id!==article.id).slice(0,5)}/></>
 }

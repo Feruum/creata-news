@@ -18,7 +18,7 @@ export function AdminApp({ mode }: { mode: Mode }) {
   const router = useMemo(() => {
     const root = createRootRoute({ component: () => <AdminProvider mode={mode}><Shell/></AdminProvider> })
     const index = createRoute({ getParentRoute: () => root, path: '/', component: () => <Navigate to={mode === 'hermes' ? '/sources' : '/today'}/> })
-    const section = createRoute({ getParentRoute: () => root, path: '/$section', component: () => <Suspense fallback={<Loading/>}>{mode === 'hermes' ? <HermesPage/> : <EditorialPage/>}</Suspense> })
+    const section = createRoute({ getParentRoute: () => root, path: '/$section', validateSearch: (search: Record<string, unknown>) => ({ ...search, article: typeof search.article === 'string' ? search.article : undefined }), component: () => <Suspense fallback={<Loading/>}>{mode === 'hermes' ? <HermesPage/> : <EditorialPage/>}</Suspense> })
     const editor = createRoute({ getParentRoute: () => root, path: '/articles/$articleId', component: () => <Suspense fallback={<Loading/>}><ArticleEditor/></Suspense> })
     const newspaper = createRoute({ getParentRoute: () => root, path: '/newspapers/$issueId', component: () => <Suspense fallback={<Loading/>}><NewspaperEditor/></Suspense> })
     const graphic = createRoute({ getParentRoute: () => root, path: '/charts/$articleId', component: () => <Suspense fallback={<Loading/>}><GraphicEditor/></Suspense> })

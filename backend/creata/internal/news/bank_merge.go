@@ -191,6 +191,12 @@ func (s *Server) bankMerge(w http.ResponseWriter, r *http.Request) error {
 			return e
 		}
 		result["fingerprints"] = fps
+		if str(left["classificationSource"]) != "manual" && str(right["classificationSource"]) == "manual" && len(array(left["mergedStoryIds"])) == 0 {
+			left["categoryId"] = right["categoryId"]
+			left["region"] = right["region"]
+			left["classificationSource"] = "manual"
+			left["classificationInheritedFrom"] = result["id"]
+		}
 		left["sources"] = uniqueDocs(left["sources"], right["sources"], "url")
 		left["evidence"] = uniqueDocs(left["evidence"], right["evidence"], "url")
 		left["linkedArticleIds"] = linkedArticles(left, right)

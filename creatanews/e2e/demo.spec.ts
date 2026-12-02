@@ -68,7 +68,9 @@ test('mobile profile navigation keeps Kazakh labels and arrows inside their link
  await page.setViewportSize({width:320,height:780})
  await page.goto('/kk/profile#digest')
  const steps=page.locator('#digest nav a')
- await expect(steps).toHaveCount(3)
+ await expect(steps).toHaveCount(2)
+ await expect(steps).toHaveText(['Таратылым','Сіз туралы'])
+ expect(await steps.evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual(['#profile-delivery','#profile-details'])
  await page.evaluate(()=>document.fonts.ready)
 
  const overflowing=await steps.evaluateAll(links=>links.filter(link=>{

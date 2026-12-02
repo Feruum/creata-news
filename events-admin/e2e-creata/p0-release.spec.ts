@@ -1,0 +1,50 @@
+import {test,expect,type Page} from '@playwright/test'
+
+test.skip(process.env.CREATA_P0_TEST_MODE!=='1','Explicit isolated P0 browser profile only')
+async function login(page:Page,role:string){
+ await page.goto('/today')
+ await page.getByLabel('Роль',{exact:true}).selectOption(role)
+ await page.getByRole('button',{name:'Войти в локальной разработке',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible()
+}
+test('P0 ordinary editor sees read-only channel editions and API denies release',async({page,context})=>{
+ const api=process.env.CREATA_TEST_API_ORIGIN!
+ await login(page,'editor')
+ const session=await(await context.request.get(api+'/api/creata/v1/auth/me')).json()
+ expect(session.capabilities.p0ReleaseMode).toBe(true)
+ await page.goto('/digests')
+ await expect(page.getByRole('heading',{name:'Дайджесты',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Собрать выпуск',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Отправить в канал',exact:true})).toHaveCount(0)
+ const denied=await context.request.post(api+'/api/creata/v1/admin/digests/preview',{headers:{'X-CSRF-Token':session.csrfToken},data:{locale:'en'}})
+ expect(denied.status()).toBe(403)
+})
+test('P0 chief sees RU edition controls and direct original PDF is revoked on withdrawal',async({page,context,request})=>{
+ const api=process.env.CREATA_TEST_API_ORIGIN!,web=process.env.CREATA_WEB_TEST_URL!
+ await login(page,'chief_editor')
+ const session=await(await context.request.get(api+'/api/creata/v1/auth/me')).json()
+ expect(session.capabilities.personalDigest).toBe(false)
+ expect(session.capabilities.launchUGC).toBe(false)
+ await page.goto('/digests')
+ await expect(page.getByRole('button',{name:'Собрать выпуск',exact:true})).toBeVisible()
+ const digests=await(await context.request.get(api+'/api/creata/v1/admin/digests')).json()
+ expect(digests.channelDeliveryStatus).toBe('disabled')
+ expect(digests.items.every((d:any)=>d.locale==='ru'&&d.kind==='channel'&&d.editionRevision===1)).toBe(true)
+ const opportunities=await(await context.request.get(api+'/api/creata/v1/public/opportunities?locale=ru')).json()
+ expect(opportunities.items.every((item:any)=>typeof item.verificationId==='string'&&item.verificationId.length>0)).toBe(true)
+ const pdf='/newspaper/issues/01/creata-news-01.pdf'
+ const before=await context.request.get(web+pdf,{headers:{Range:'bytes=0-127'}})
+ expect(before.status()).toBe(206)
+ expect(before.headers()['content-type']).toContain('application/pdf')
+ expect((await before.body()).subarray(0,4).toString()).toBe('%PDF')
+ const guest=await request.get(web+pdf,{headers:{Range:'bytes=0-127'}})
+ expect(guest.status()).toBe(206)
+ expect((await guest.body()).subarray(0,4).toString()).toBe('%PDF')
+ const original=await(await context.request.get(api+'/api/creata/v1/admin/pages/newspaper-01')).json()
+ const withdrawn=await context.request.post(api+'/api/creata/v1/admin/pages/newspaper-01/unpublish',{headers:{'X-CSRF-Token':session.csrfToken},data:{expectedRevision:original.revision}})
+ expect(withdrawn.status()).toBe(200)
+ expect((await context.request.get(web+pdf,{headers:{Range:'bytes=0-127'}})).status()).toBe(404)
+ expect((await request.get(web+pdf,{headers:{Range:'bytes=0-127'}})).status()).toBe(404)
+ expect((await context.request.get(web+'/demo-media'+pdf)).status()).toBe(404)
+ expect((await context.request.get(api+'/api/creata/v1/public/newspapers/01')).status()).toBe(404)
+})

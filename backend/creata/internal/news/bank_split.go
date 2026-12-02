@@ -37,6 +37,15 @@ func (s *Server) bankSplit(w http.ResponseWriter, r *http.Request) error {
 		}
 		beforeLeft, beforeRight := object(result["beforeLeft"]), object(result["beforeRight"])
 		restoredRight := clone(beforeRight)
+		if str(left["classificationInheritedFrom"]) == str(result["id"]) {
+			for _, key := range []string{"categoryId", "region", "classificationSource", "classificationInheritedFrom"} {
+				if v, exists := beforeLeft[key]; exists {
+					left[key] = v
+				} else {
+					delete(left, key)
+				}
+			}
+		}
 		for _, field := range []string{"sources", "evidence"} {
 			originalLeft := map[string]bool{}
 			originalRight := map[string]bool{}

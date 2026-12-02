@@ -2,7 +2,7 @@
 
 Independent RU / ҚАЗ / EN editorial news platform. Hermes collects and researches stories. Editors approve a specific revision for the website and select social accounts for Postiz. The API scheduler builds the daily Central Asia edition of Creata Morning for editorial review. The [Russian pipeline guide](docs/PIPELINE.md) covers the workflow, local startup, delivery states and verification.
 
-[Схема пайплайна](#весь-пайплайн-creata-news) · [Как запустить](#как-запустить-локально) · [Шаги пайплайна](#от-источника-до-публикации) · [Компоненты](#что-за-что-отвечает) · [Схема дайджеста](#схема-утра-creata) · [Проверки](#verification) · [Деплой](#docker-deployment) · [API и данные](#api-and-data)
+[PRD 0.1](docs/PRD.md) · [Отчёт о решениях и ревью](docs/PRD-REVIEW.md) · [Аудит соответствия PRD 0.1](docs/PRD-CONFORMANCE-AUDIT-2026-11-30.md) · [Дорожная карта и планы PRD](docs/PRD-IMPLEMENTATION-ROADMAP-0.1.md) · [EGM-ревью планов](docs/PRD-IMPLEMENTATION-REVIEW-0.1.md) · [Схема пайплайна](#весь-пайплайн-creata-news) · [Как запустить](#как-запустить-локально) · [Шаги пайплайна](#от-источника-до-публикации) · [Компоненты](#что-за-что-отвечает) · [Схема дайджеста](#схема-утра-creata) · [Проверки](#verification) · [Деплой](#docker-deployment) · [API и данные](#api-and-data)
 
 ## Весь пайплайн Creata News
 
@@ -45,7 +45,7 @@ bun run dev
 | Куда зайти | Что проверить |
 |---|---|
 | [Редакция → Сегодня](http://localhost:6868/today) | Локальный вход по роли, очередь материалов и последние данные «Утра Creata». |
-| [Hermes → Источники](http://localhost:5174/sources) | Добавить источник как администратор, запустить сбор и посмотреть результат в [«Заданиях»](http://localhost:5174/jobs). |
+| [Hermes → Источники](http://localhost:5174/sources) | Подключить ленту из ежедневных находок Hermes или добавить свой источник. Результаты поиска и сбора видны в [«Запусках»](http://localhost:5174/runs). |
 | [Редакция → Банк новостей](http://localhost:6868/bank) | Увидеть собранный сюжет, открыть подтверждения и взять материал в работу. |
 | [Публичный сайт](http://localhost:3002/ru) | Открыть статью после одобрения и публикации в редакции. |
 | [Редакция → Дайджесты](http://localhost:6868/digests) | Собрать ручной выпуск для проверки или открыть ежедневный черновик, когда наступит час сборки. |
@@ -329,7 +329,7 @@ bunx playwright install chromium
 bun run test:pipeline
 ```
 
-The full runner creates an isolated schema, allocates loopback ports, seeds reference records and starts its own API and frontends. It exercises Hermes and editorial publication, Telegram retry and delivery confirmation, and Postiz through fixtures. It stops the temporary services and drops the test schema on normal exit. [Verification runner](scripts/verify-pipeline.ts)
+The full runner validates an explicit loopback test database URL, creates an isolated schema, allocates loopback ports, seeds reference records and starts its own API and frontends. Each run has its own `.runtime/prd-verify/verify_…/` with `report.json`, browser evidence and logs; parent application/provider credentials are not forwarded. `--mode=legacy` is the existing fixture profile; `--mode=p0` is deliberately reported as not run until the P0 implementation and fixtures are in place. It exercises Hermes and editorial publication, Telegram retry and delivery confirmation, and Postiz through fixtures. It stops the temporary services and drops the test schema on normal exit. [Verification runner](scripts/verify-pipeline.ts)
 
 For browser smoke tests against an existing seeded native stack with development sign-in enabled, run `bun run test:e2e`. The editorial Playwright suite includes role permissions, article workflow, newspaper preview and publishing, story updates, graphics and digest delivery errors. Use the isolated runner for browser suites that mutate records. The smoke runner writes screenshots and results under ignored `.runtime/`. Set `PLAYWRIGHT_BROWSERS_PATH` when using a custom browser cache. [Editorial browser scenarios](events-admin/e2e-creata/) · [Public browser scenarios](creatanews/e2e/)
 

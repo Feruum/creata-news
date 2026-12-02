@@ -22,6 +22,7 @@ func (s *Server) editorialRoutes() {
 	s.handle("GET "+base+"/admin/articles/{id}/revisions", s.revisions)
 	s.handle("GET "+base+"/admin/articles/{id}/research", s.articleResearch)
 	s.handle("GET "+base+"/admin/bank", s.bankList)
+	s.handle("PATCH "+base+"/admin/bank/{id}/classification", s.bankClassification)
 	s.handle("GET "+base+"/admin/bank/similar", s.bankSimilar)
 	s.handle("GET "+base+"/admin/bank/merges", s.bankMerges)
 	s.handle("GET "+base+"/admin/bank/{id}/evidence", s.bankEvidence)
@@ -29,6 +30,8 @@ func (s *Server) editorialRoutes() {
 	s.handle("POST "+base+"/admin/bank/merges/{id}/undo", s.bankUndo)
 	s.handle("POST "+base+"/admin/bank/merges/{id}/split", s.bankSplit)
 	s.handle("POST "+base+"/admin/bank/collect", s.manualCollect)
+	s.handle("GET "+base+"/admin/bank/submissions", s.bankSubmissions)
+	s.handle("POST "+base+"/admin/bank/submissions/{id}/retry", s.retryBankSubmission)
 	s.handle("POST "+base+"/admin/bank/{id}/draft", s.bankDraft)
 	s.handle("POST "+base+"/admin/bank/{id}/graphic", s.bankGraphic)
 	s.handle("POST "+base+"/admin/articles/{id}/graphic-draft", s.graphicDraft)
@@ -46,6 +49,8 @@ func (s *Server) editorialRoutes() {
 	s.handle("GET "+base+"/admin/users", s.users)
 	s.handle("PATCH "+base+"/admin/users/{id}", s.editUser)
 	s.handle("GET "+base+"/admin/analytics", s.analytics)
+	s.handle("GET "+base+"/admin/publication-recalls", s.publicationRecalls)
+	s.handle("POST "+base+"/admin/publication-recalls/{id}/resolve", s.publicationRecalls)
 	s.handle("GET "+base+"/admin/audit", func(w http.ResponseWriter, r *http.Request) error {
 		u, e := s.require(r, true)
 		if e != nil {
@@ -196,26 +201,44 @@ func (s *Server) createArticle(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
+	s.hideStoryInput(d)
+	requestKey, fingerprint, e := articleCreateRequest(u, d)
+	if e != nil {
+		return e
+	}
 	a := newArticle(u, d)
 	if !canEdit(u, a) {
 		return errStatus(403, "You cannot create for this author or vertical")
 	}
-	if e = validateArticle(a); e != nil {
+	if e = validateArticle(s.visibleArticle(a)); e != nil {
 		return e
 	}
 	e = s.Store.Write(r.Context(), func(t *Tx) error {
+		previous, err := t.replayArticleCreation(r.Context(), u, requestKey, fingerprint)
+		if err != nil {
+			return err
+		}
+		if previous != nil {
+			a = previous
+			return nil
+		}
 		if e := validateEditor(t, r.Context(), a); e != nil {
 			return e
 		}
 		if e := t.saveRevision(r.Context(), a, u, "Created"); e != nil {
 			return e
 		}
+		if requestKey != "" {
+			if err := t.Put(r.Context(), "article_create_request", Doc{"id": requestKey, "articleId": a["id"], "fingerprint": fingerprint, "createdAt": now()}); err != nil {
+				return err
+			}
+		}
 		return t.Audit(r.Context(), u, "article.create", str(a["id"]), Doc{"stageRecorded": true})
 	})
 	if e != nil {
 		return e
 	}
-	respond(w, 201, a)
+	respond(w, 201, s.visibleArticle(a))
 	return nil
 }
 func (s *Server) getArticle(w http.ResponseWriter, r *http.Request) error {
@@ -242,6 +265,15 @@ func (s *Server) patchArticle(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
+	s.hideStoryInput(d)
+	autosave := false
+	if value, exists := d["autosave"]; exists {
+		var valid bool
+		autosave, valid = value.(bool)
+		if !valid {
+			return errStatus(400, "autosave must be a boolean")
+		}
+	}
 	var a Doc
 	e = s.Store.Write(r.Context(), func(t *Tx) error {
 		a, e = t.Get(r.Context(), "article", r.PathValue("id"))
@@ -254,13 +286,18 @@ func (s *Server) patchArticle(w http.ResponseWriter, r *http.Request) error {
 		if integer(d["expectedRevision"]) != integer(a["revision"]) {
 			return errStatus(409, "Article changed; reload before saving")
 		}
+		if autosave {
+			if e = t.validateArticleAutosave(r.Context(), a); e != nil {
+				return e
+			}
+		}
 		oldAuthor, oldCat := str(a["authorId"]), str(a["categoryId"])
 		applyArticle(a, d)
 		if !canPublish(u, a) && (str(a["authorId"]) != oldAuthor || str(a["categoryId"]) != oldCat) {
 			return errStatus(403, "Assignment change denied")
 		}
-		revise(a)
-		if e = validateArticle(a); e != nil {
+		reviseArticleDraft(a, autosave)
+		if e = validateArticle(s.visibleArticle(a)); e != nil {
 			return e
 		}
 		if e = t.validateStoryPermalink(r.Context(), a); e != nil {
@@ -272,12 +309,12 @@ func (s *Server) patchArticle(w http.ResponseWriter, r *http.Request) error {
 		if e = t.saveRevision(r.Context(), a, u, str(d["note"])); e != nil {
 			return e
 		}
-		return t.Audit(r.Context(), u, "article.edit", str(a["id"]), Doc{"revision": a["revision"], "stageRecorded": true})
+		return t.Audit(r.Context(), u, "article.edit", str(a["id"]), Doc{"revision": a["revision"], "stageRecorded": true, "autosave": autosave})
 	})
 	if e != nil {
 		return e
 	}
-	respond(w, 200, a)
+	respond(w, 200, s.visibleArticle(a))
 	return nil
 }
 
@@ -374,8 +411,9 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 			a["status"] = "review"
 			delete(a, "scheduledAt")
 			delete(a, "approvedRevision")
+			clearApprovalProof(a)
 		case "approve":
-			if !canPublish(u, a) {
+			if !canApproveRelease(u, a, s.Config.p0Release()) {
 				return errStatus(403, "Publication approval denied")
 			}
 			if fromStatus == "scheduled" {
@@ -384,21 +422,40 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 			if e = t.validateStoryPermalink(r.Context(), a); e != nil {
 				return e
 			}
-			if e = publishable(a); e != nil {
+			if e = publishable(s.visibleArticle(a)); e != nil {
 				return errStatus(400, e.Error())
 			}
 			a["approvedRevision"] = a["revision"]
+			a["approvedBy"] = u["id"]
+			delete(a, "scheduledBy")
 			a["status"] = "approved"
 			delete(a, "scheduledAt")
 		case "publish", "schedule":
-			if !canPublish(u, a) {
+			if !canApproveRelease(u, a, s.Config.p0Release()) {
 				return errStatus(403, "Publication denied")
 			}
 			if integer(a["approvedRevision"]) != integer(a["revision"]) {
 				return errStatus(409, "Current revision must be approved")
 			}
-			if e = publishable(a); e != nil {
+			if s.Config.p0Release() {
+				if err := validateChiefApproval(t, r.Context(), a, false); err != nil {
+					return err
+				}
+			}
+			if e = publishable(s.visibleArticle(a)); e != nil {
 				return errStatus(400, e.Error())
+			}
+			var previous Doc
+			if s.Config.p0Release() {
+				previous, e = validateCorrection(r.Context(), t, a, d)
+				if e != nil {
+					return e
+				}
+				if previous != nil {
+					a["correctionKind"] = d["correctionKind"]
+				} else {
+					delete(a, "correctionKind")
+				}
 			}
 			if action == "schedule" {
 				if e = t.validateStoryPermalink(r.Context(), a); e != nil {
@@ -410,6 +467,7 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 				}
 				a["scheduledAt"] = due.UTC().Format(time.RFC3339)
 				a["status"] = "scheduled"
+				a["scheduledBy"] = u["id"]
 				a["publicationNote"] = str(d["note"])
 			}
 			// Keep the scheduled revision's existing delivery snapshots when only
@@ -421,7 +479,12 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 			if action == "publish" {
-				if e = publishEditorial(t, r.Context(), a, str(d["note"])); e != nil {
+				if previous != nil {
+					if e = recallPublication(r.Context(), t, u, previous, str(d["correctionKind"]), str(d["note"])); e != nil {
+						return e
+					}
+				}
+				if e = publishEditorial(t, r.Context(), a, str(d["note"]), s.Config.StoryDevelopmentEnabled); e != nil {
 					return e
 				}
 			}
@@ -431,6 +494,27 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 			}
 			if integer(a["publishedRevision"]) <= 0 && fromStatus != "unpublished" {
 				return errStatus(409, "Only a published article can be withdrawn")
+			}
+			if s.Config.p0Release() {
+				kind, reason := str(d["recallKind"]), strings.TrimSpace(str(d["note"]))
+				if !has([]string{"ordinary", "mandatory"}, kind) || reason == "" {
+					return errStatus(400, "Choose a recall kind and explain the withdrawal")
+				}
+				previous, err := t.Get(r.Context(), "publication", str(a["id"]))
+				if err != nil && !missingPublication(err) {
+					return err
+				}
+				if previous == nil && kind == "mandatory" {
+					previous, err = lastPublication(r.Context(), t, str(a["id"]))
+					if err != nil {
+						return err
+					}
+				}
+				if previous != nil {
+					if err = recallPublication(r.Context(), t, u, previous, kind, reason); err != nil {
+						return err
+					}
+				}
 			}
 			if e = t.Delete(r.Context(), "publication", str(a["id"])); e != nil {
 				return e
@@ -442,12 +526,14 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 			delete(a, "publishedRevision")
 			delete(a, "scheduledAt")
 			delete(a, "approvedRevision")
+			clearApprovalProof(a)
 		case "reject":
 			if !canPublish(u, a) {
 				return errStatus(403, "Review denied")
 			}
 			a["status"] = "rejected"
 			delete(a, "approvedRevision")
+			clearApprovalProof(a)
 			delete(a, "scheduledAt")
 		case "rework":
 			if strings.TrimSpace(str(d["note"])) == "" {
@@ -455,6 +541,7 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 			}
 			a["status"] = "rework"
 			delete(a, "approvedRevision")
+			clearApprovalProof(a)
 			delete(a, "scheduledAt")
 			job := newJob("rework", Doc{"article": clone(a), "expectedRevision": a["revision"], "note": d["note"]})
 			a["activeAIJobId"] = job["id"]
@@ -496,14 +583,38 @@ func (s *Server) articleAction(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	respond(w, 200, a)
+	respond(w, 200, s.visibleArticle(a))
 	return nil
 }
-func publish(t *Tx, ctx context.Context, a Doc, note string) error {
+func validateChiefApproval(t *Tx, ctx context.Context, a Doc, scheduled bool) error {
+	if integer(a["approvedRevision"]) != integer(a["revision"]) {
+		return errStatus(409, "Current revision must be approved")
+	}
+	keys := []string{"approvedBy"}
+	if scheduled {
+		keys = append(keys, "scheduledBy")
+	}
+	for _, key := range keys {
+		actor := str(a[key])
+		if actor == "" {
+			return errStatus(409, "Chief editor approval must be renewed")
+		}
+		u, err := t.Get(ctx, "user", actor)
+		if err != nil || !has(u["roles"], "chief_editor") {
+			return errStatus(409, "Chief editor authority must be renewed")
+		}
+	}
+	return nil
+}
+func publish(t *Tx, ctx context.Context, a Doc, note string, storyDevelopmentEnabled ...bool) error {
 	if e := validateEditor(t, ctx, a); e != nil {
 		return e
 	}
-	if e := validateArticleExtras(a, true); e != nil {
+	validationArticle := a
+	if len(storyDevelopmentEnabled) > 0 && !storyDevelopmentEnabled[0] {
+		validationArticle = withoutStoryExtras(a)
+	}
+	if e := validateArticleExtras(validationArticle, true); e != nil {
 		return errStatus(400, e.Error())
 	}
 	if e := t.validateStoryPermalink(ctx, a); e != nil {
@@ -550,7 +661,7 @@ func (s *Server) revisions(w http.ResponseWriter, r *http.Request) error {
 	out := []Doc{}
 	for _, v := range all {
 		if str(v["articleId"]) == r.PathValue("id") {
-			out = append(out, v)
+			out = append(out, s.visibleArticle(v))
 		}
 	}
 	respond(w, 200, Doc{"items": out})
@@ -606,7 +717,7 @@ func (s *Server) bankDraft(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	respond(w, 201, a)
+	respond(w, 201, s.visibleArticle(a))
 	return nil
 }
 func (s *Server) simpleEdit(w http.ResponseWriter, r *http.Request, kind string) error {
@@ -639,6 +750,10 @@ func (s *Server) simpleEdit(w http.ResponseWriter, r *http.Request, kind string)
 				return e
 			}
 		}
+		previousOpportunityHash := ""
+		if kind == "opportunity" {
+			previousOpportunityHash = opportunityContentHash(out)
+		}
 		allowed := []string{"name", "bio", "avatarUrl", "role"}
 		if kind == "launch" {
 			allowed = nil
@@ -652,6 +767,9 @@ func (s *Server) simpleEdit(w http.ResponseWriter, r *http.Request, kind string)
 			}
 		}
 		if kind == "opportunity" {
+			if e = updateOpportunityVerification(out, d, str(u["id"]), previousOpportunityHash, r.Method == "PATCH", s.Config.p0Release(), time.Now()); e != nil {
+				return e
+			}
 			if e = validateOpportunity(out); e != nil {
 				return e
 			}
@@ -735,8 +853,9 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 func (s *Server) analytics(w http.ResponseWriter, r *http.Request) error {
-	if _, e := s.require(r, true); e != nil {
-		return e
+	u, authErr := s.require(r, true)
+	if authErr != nil {
+		return authErr
 	}
 	d := Doc{"published": 0, "stories": 0, "subscribers": 0, "views": 0, "saves": 0, "opportunityClicks": 0, "statuses": Doc{}, "daily": []any{}, "aiCostUsd": 0}
 	for field, kind := range map[string]string{"published": "publication", "stories": "story", "saves": "save"} {
@@ -753,7 +872,7 @@ func (s *Server) analytics(w http.ResponseWriter, r *http.Request) error {
 	d["subscribers"] = subscribers
 	for field, kind := range map[string]string{"views": "view", "opportunityClicks": "opportunity_click"} {
 		var n int
-		if e := s.Store.Pool.QueryRow(r.Context(), "SELECT count(*) FROM creata_events WHERE kind=$1", kind).Scan(&n); e != nil {
+		if e := s.Store.Pool.QueryRow(r.Context(), "SELECT count(*) FROM creata_events WHERE schema_version=1 AND kind=$1", kind).Scan(&n); e != nil {
 			return e
 		}
 		d[field] = n
@@ -778,7 +897,7 @@ func (s *Server) analytics(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	d["aiCostUsd"] = cost
-	rows, e := s.Store.Pool.Query(r.Context(), "SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD'),kind,count(*) FROM creata_events WHERE created_at>now()-interval '30 days' GROUP BY 1,2 ORDER BY 1")
+	rows, e := s.Store.Pool.Query(r.Context(), "SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD'),kind,count(*) FROM creata_events WHERE schema_version=1 AND created_at>now()-interval '30 days' GROUP BY 1,2 ORDER BY 1")
 	if e != nil {
 		return e
 	}
@@ -793,6 +912,26 @@ func (s *Server) analytics(w http.ResponseWriter, r *http.Request) error {
 		daily = append(daily, Doc{"date": day, "type": kind, "count": n})
 	}
 	d["daily"] = daily
+	if has(u["roles"], "chief_editor") || has(u["roles"], "admin") {
+		series := r.URL.Query().Get("series")
+		if series == "" {
+			series = s.Config.ReaderMetricsSeries
+		}
+		metrics, err := s.readerMetricsV2(r.Context(), time.Now(), series)
+		if err != nil {
+			return err
+		}
+		d["readerMetricsV2"] = metrics
+		period, err := s.reportingPeriod(r.Context(), r.URL.Query(), time.Now())
+		if err != nil {
+			return err
+		}
+		editorial, err := s.editorialMetricsV2(r.Context(), period, time.Now(), audits)
+		if err != nil {
+			return err
+		}
+		d["editorialMetricsV2"] = editorial
+	}
 	respond(w, 200, d)
 	return rows.Err()
 }

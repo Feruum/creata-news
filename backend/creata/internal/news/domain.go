@@ -105,7 +105,15 @@ func canEdit(u, a Doc) bool {
 func canPublish(u, a Doc) bool {
 	return has(u["roles"], "chief_editor") || (str(a["layer"]) != "eco" && has(u["roles"], "editor") && has(u["verticals"], str(a["categoryId"])))
 }
+func canApproveRelease(u, a Doc, p0 bool) bool {
+	if p0 {
+		return has(u["roles"], "chief_editor")
+	}
+	return canPublish(u, a)
+}
+func clearApprovalProof(a Doc) { delete(a, "approvedBy"); delete(a, "scheduledBy") }
 func revise(a Doc) {
+	clearApprovalProof(a)
 	delete(a, "activeAIJobId")
 	a["revision"] = integer(a["revision"]) + 1
 	delete(a, "approvedRevision")
@@ -185,7 +193,7 @@ func slugify(s string) string {
 func clone(d Doc) Doc { b, _ := json.Marshal(d); var c Doc; _ = json.Unmarshal(b, &c); return c }
 func publicArticle(d Doc) Doc {
 	p := clone(d)
-	for _, k := range []string{"leaseToken", "publicationNote", "actorId", "note", "researchBrief", "activeAIJobId", "expectedAIJobId", "storySlug"} {
+	for _, k := range []string{"leaseToken", "publicationNote", "actorId", "note", "researchBrief", "activeAIJobId", "expectedAIJobId", "storySlug", "approvedBy", "scheduledBy", "correctionKind"} {
 		delete(p, k)
 	}
 	p["reviewNotes"] = []any{}

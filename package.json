@@ -26,6 +26,7 @@
     "demo:stage": "bun scripts/stage-demo.ts",
     "test:e2e": "node scripts/browser-smoke.mjs",
     "test:pipeline": "bun scripts/verify-pipeline.ts",
+    "test:editorial-flow": "bun scripts/verify-pipeline.ts --editorial-only",
     "dev:ui": "bun run --parallel --filter '@creata/web' --filter '@creata/editorial' --filter '@creata/hermes-admin' dev"
   },
   "devDependencies": {

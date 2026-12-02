@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { ApiError, type Article, type Digest, type FollowedStories, type Job, type Source, type Story } from '../../contracts/src/index'
-import { createPipelineDemo, DEMO_PIPELINE_KEY } from './index'
+import { createPipelineDemo as createDemoEngine, DEMO_PIPELINE_KEY } from './index'
+// Continue exercising the archived feature with its explicit test-only opt-in.
+const createPipelineDemo = (seed: Parameters<typeof createDemoEngine>[0], storage?: Parameters<typeof createDemoEngine>[1], now?: Parameters<typeof createDemoEngine>[2]) => createDemoEngine(seed, storage, now, true)
 
 const text = (ru: string) => ({ru, kk: `ҚАЗ: ${ru}`, en: `EN: ${ru}`})
 const fixture: Article = { id:'published', slug:'published-story', title:text('Опубликованный материал'), lead:text('Лид'), body:text('Текст на основе источника'), summary:text('Кратко'), actions:text('Изучить источник'), categoryId:'ai', region:'KZ', authorId:'demo-author', layer:'world', sources:[{url:'https://example.org/report',title:'Report'}], reviewNotes:[],tags:['AI'],media:{url:'/demo-media/photo.webp',caption:'Фото',credit:'Demo',rights:'Demo only'},status:'published',revision:1,createdAt:'2026-11-15T00:00:00Z',updatedAt:'2026-11-15T00:00:00Z',publishedAt:'2026-11-15T00:00:00Z'}
@@ -9,6 +11,19 @@ const input=(method:string,body?:unknown):RequestInit=>({method,...(body===undef
 function setup(storage=new Map<string,string>()) { let time=Date.parse('2026-11-15T12:00:00Z');const demo=createPipelineDemo(seed,storage,()=>time);return {demo,storage,advance:(ms=20000)=>{time+=ms}} }
 const guide={audience:text('Предприниматели'),steps:text('Проверьте условия приема'),sourceUrl:'https://example.org/guide'}
 const storyUpdate={id:'call-opens',occurredAt:'2026-11-20T16:00:00Z',title:text('Открыт прием заявок'),body:text('Заявки принимают до конца месяца'),sourceUrl:'https://example.org/announcement'}
+
+test('paused timeline stays hidden without deleting existing article data',async()=>{
+ const storage=new Map<string,string>(), storySeed={...seed,articles:[{...fixture,actionGuide:guide,storyUpdates:[storyUpdate]}]}
+ const paused=createDemoEngine(storySeed,storage)
+ expect(paused.getArticle('published')?.storyUpdates).toBeUndefined()
+ const draft=await paused.request<Article>('/admin/articles/published',input('PATCH',{expectedRevision:1,body:text('Updated text'),storyUpdates:[],actionGuide:null}))
+ expect(draft.storyUpdates).toBeUndefined()
+ expect(draft.actionGuide).toBeUndefined()
+ await expect(paused.request('/admin/story-follow-ups')).rejects.toMatchObject({status:404})
+ await expect(paused.request('/account/followed-stories')).rejects.toMatchObject({status:404})
+ expect(paused.getSnapshot().articles.find(item=>item.id==='published')?.storyUpdates).toEqual([storyUpdate])
+ expect(createDemoEngine(storySeed,storage,undefined,true).getArticle('published')?.actionGuide).toEqual(guide)
+})
 
 describe('browser-local pipeline',()=>{
 test('a story can link to a published article whose slug contains punctuation',async()=>{
@@ -428,4 +443,75 @@ test('an upload finishing later cannot overwrite edits committed while the file 
 test('runtime storage quota failure rejects without losing persisted state or stranding future edits in memory',async()=>{
  const records=new Map<string,string>();const storage={getItem:(key:string)=>records.get(key)??null,setItem:(key:string,value:string)=>{if(value.length>5*1024*1024)throw new DOMException('Storage full','QuotaExceededError');records.set(key,value)}};const demo=createPipelineDemo(seed,storage);const form=(fill:number)=>{const f=new FormData();f.set('file',new File([new Uint8Array(2*1024*1024).fill(fill)],`photo-${fill}.png`,{type:'image/png'}));f.set('credit','Author');f.set('rights','Demo use');return f};const first=await demo.request<{id:string}>('/admin/media',{method:'POST',body:form(1)});const committed=records.get(DEMO_PIPELINE_KEY);await expect(demo.request('/admin/media',{method:'POST',body:form(2)})).rejects.toMatchObject({status:507});expect(records.get(DEMO_PIPELINE_KEY)).toBe(committed);const current=await demo.request<{items:Array<{id:string}>}>('/admin/media');expect(current.items.filter(m=>m.id===first.id)).toHaveLength(1);expect(current.items).toHaveLength(2);expect((await createPipelineDemo(seed,storage).request<{items:unknown[]}>('/admin/media')).items).toHaveLength(current.items.length);await demo.request('/admin/articles/published',input('PATCH',{expectedRevision:1,title:text('Saved after quota rejection')}));expect((await createPipelineDemo(seed,storage).request<Article>('/admin/articles/published')).title.ru).toBe('Saved after quota rejection')
 })
+})
+
+describe('manual URL receipts',()=>{
+ test('a manual receipt is narrow, retries only its stopped job, and follows the explicit draft',async()=>{
+  const {demo,advance}=setup()
+  const first=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/receipt?utm_source=test',locale:'ru'}))
+  const duplicate=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/receipt',locale:'ru'}))
+  expect(duplicate.id).toBe(first.id)
+  const receipts=()=>demo.request<{items:any[],total:number}>('/admin/bank/submissions')
+  const expected={id:first.id,url:'https://example.org/receipt',state:'queued',canRetry:false,createdAt:first.createdAt,updatedAt:first.updatedAt}
+  expect(await receipts()).toEqual({items:[expected],total:1})
+  await expect(demo.request('/admin/bank/submissions/'+first.id+'/retry',input('POST'))).rejects.toMatchObject({status:409})
+  await demo.request('/admin/jobs/'+first.id+'/cancel',input('POST'))
+  expect((await receipts()).items[0]).toMatchObject({state:'cancelled',canRetry:true})
+  expect(await demo.request('/admin/bank/submissions/'+first.id+'/retry',input('POST'))).toMatchObject({state:'queued',canRetry:false})
+  advance(10000)
+  const item=(await receipts()).items[0]
+  expect(item.state).toBe('ready')
+  const draft=await demo.request<Article>('/admin/bank/'+item.storyId+'/draft',input('POST'))
+  expect((await receipts()).items[0]).toMatchObject({state:'drafting',articleId:draft.id})
+  advance(10000)
+  expect((await receipts()).items[0]).toMatchObject({state:'article',articleId:draft.id})
+ })
+ test('distinct topic selections do not discard advanced bank submissions',async()=>{
+  const {demo}=setup()
+  const first=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/topics',locale:'ru',topics:['ai']}))
+  const repeat=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/topics',locale:'ru',topics:['ai']}))
+  const distinct=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/topics',locale:'ru',topics:['science']}))
+  expect(repeat.id).toBe(first.id)
+  expect(distinct.id).not.toBe(first.id)
+ })
+ test('a manual edit supersedes the current drafting job without leaving a polling receipt',async()=>{
+  const {demo,advance}=setup()
+  await demo.request('/admin/bank/collect',input('POST',{url:'https://example.org/manual-draft-edit',locale:'ru'}))
+  advance(10000)
+  const receipts=()=>demo.request<{items:any[]}>('/admin/bank/submissions')
+  const draft=await demo.request<Article>('/admin/bank/'+(await receipts()).items[0].storyId+'/draft',input('POST'))
+  expect((await receipts()).items[0]).toMatchObject({state:'drafting',articleId:draft.id})
+  const edited=await demo.request<Article>('/admin/articles/'+draft.id,input('PATCH',{expectedRevision:draft.revision,title:text('Human edit')}))
+  expect(edited.status).toBe('writing')
+  expect((await receipts()).items[0]).toMatchObject({state:'article',articleId:draft.id,title:'Human edit'})
+  advance(10000)
+  expect((await receipts()).items[0]).toMatchObject({state:'article',articleId:draft.id})
+ })
+ test('failed draft remains openable through its receipt without offering a collection retry',async()=>{
+  const {demo,advance}=setup()
+  await demo.request('/admin/bank/collect',input('POST',{url:'https://example.org/draft-failure',locale:'ru'}))
+  advance(10000)
+  const receipts=()=>demo.request<{items:any[]}>('/admin/bank/submissions')
+  const draft=await demo.request<Article>('/admin/bank/'+(await receipts()).items[0].storyId+'/draft',input('POST'))
+  const job=demo.getSnapshot().jobs.find(j=>j.kind==='draft'&&j.payload.articleId===draft.id)!
+  await demo.request('/admin/jobs/'+job.id+'/fail',input('POST'))
+  expect((await receipts()).items[0]).toMatchObject({state:'draft_failed',articleId:draft.id,canRetry:false})
+ })
+ test('receipts exclude other actors and global jobs, and admin-only role is denied',async()=>{
+  const {demo,storage}=setup()
+  await demo.request('/auth/dev-login',input('POST',{role:'author'}))
+  const first=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/private-one',locale:'en'}))
+  await expect(demo.request('/admin/jobs/'+first.id+'/retry',input('POST'))).rejects.toMatchObject({status:403})
+  await expect(demo.request('/admin/bank/submissions/demo-job-failed/retry',input('POST'))).rejects.toMatchObject({status:404})
+  const stored=JSON.parse(storage.get(DEMO_PIPELINE_KEY)!)
+  stored.session.user={...stored.session.user,id:'another-editor',roles:['editor']}
+  storage.set(DEMO_PIPELINE_KEY,JSON.stringify(stored))
+  expect(await demo.request('/admin/bank/submissions')).toEqual({items:[],total:0})
+  await expect(demo.request('/admin/bank/submissions/'+first.id+'/retry',input('POST'))).rejects.toMatchObject({status:404})
+  const other=await demo.request<Job>('/admin/bank/collect',input('POST',{url:'https://example.org/private-one',locale:'en'}))
+  expect(other.id).not.toBe(first.id)
+  await demo.request('/auth/dev-login',input('POST',{role:'admin'}))
+  await expect(demo.request('/admin/bank/submissions')).rejects.toMatchObject({status:403})
+  await expect(demo.request('/admin/bank/submissions/'+first.id+'/retry',input('POST'))).rejects.toMatchObject({status:403})
+ })
 })

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
-import { articlePhotoLayout } from '@creata/contracts'
+import { articlePhotoLayout, storyDevelopmentVisible } from '@creata/contracts'
 import type { Article,Category,Locale,Opportunity } from '@/lib/models'
 import { copy,formatDate,localePath,localize } from '@/lib/i18n'
 import { articleBodyBlocks,readingMinutes,safeExternalUrl } from '@/lib/content'
@@ -21,9 +21,9 @@ import styles from './article-view.module.css'
 
 export function ArticleView({article,locale,categories=[],related=[],opportunities=[],preview=false}: {article:Article;locale:Locale;categories?:Category[];related?:Article[];opportunities?:Opportunity[];preview?:boolean}) {
   const t = copy[locale], category = categories.find(item => item.id === article.categoryId)
-  const body = localize(article.body, locale), summary = localize(article.summary, locale), actions = localize(article.actions, locale)
-  const updates = localizedStoryUpdates(article.storyUpdates, locale)
-  const guide = localizedActionGuide(article.actionGuide, locale)
+  const body = localize(article.body, locale), summary = localize(article.summary, locale), actions = storyDevelopmentVisible ? localize(article.actions, locale) : ''
+  const updates = localizedStoryUpdates(storyDevelopmentVisible ? article.storyUpdates : undefined, locale)
+  const guide = localizedActionGuide(storyDevelopmentVisible ? article.actionGuide : undefined, locale)
   const story = storyCopy[locale]
   const blocks = articleBodyBlocks(body)
   const photos = articlePhotoLayout(article)
@@ -44,7 +44,7 @@ export function ArticleView({article,locale,categories=[],related=[],opportuniti
   if (!preview && article.corrections?.length) contents.push({ id: 'article-corrections', label: t.corrections })
 
   return <>
-  {preview?<div className='preview-banner'><strong>{t.preview}</strong>{t.previewNote}</div>:<ViewEvent id={article.id}/>}
+  {preview?<div className='preview-banner'><strong>{t.preview}</strong>{t.previewNote}</div>:<ViewEvent id={article.id} revision={article.revision} locale={locale} targetKind={article.format==='graphic'?'graphic':'article'}/>}
   <header className='article-header'><div className='card-kicker'><Link href={localePath(locale,article.layer==='eco'?'/ecosystem':'/latest')}>{article.layer==='eco'?t.ecosystem:t.latest}</Link>{category&&<Link href={localePath(locale,`/categories/${category.slug||category.id}`)}>{localize(category.name,locale)}</Link>}{article.region&&<span>{article.region}</span>}</div><h1>{localize(article.title,locale)||t.unavailableTranslation}</h1><p className='article-lead'>{localize(article.lead,locale)}</p><div className='article-byline'><span>{t.by} <Link href={localePath(locale,`/authors/${article.authorId}`)}>{article.author?.name||t.authorUnknown}</Link></span><time dateTime={article.publishedAt}>{formatDate(article.publishedAt||article.createdAt,locale)}</time><span>{readingMinutes(body)} {t.minRead}</span></div></header>
   {article.media?.url&&<figure className='article-cover'><MediaImage src={article.media.url} alt={article.media.caption} priority/><figcaption>{article.media.caption}{article.media.credit&&` · ${article.media.credit}`}</figcaption></figure>}
   {photos.cover&&<ArticlePhotoFigure photo={photos.cover} locale={locale} cover/>}
@@ -63,7 +63,7 @@ export function ArticleView({article,locale,categories=[],related=[],opportuniti
     {photos.inline.map(photo => <ArticlePhotoFigure key={photo.url} photo={photo} locale={locale}/>)}
     {guide&&<ArticleActionGuide guide={guide} locale={locale}/>}
     {actions&&<section id='article-action' className='article-action'><h2>{t.action} ↗</h2><p>{actions}</p></section>}
-    {opportunities.length>0&&<section id='article-opportunities' className='editorial-section'><div className='section-heading'><h2>{t.opportunities}<span>↗</span></h2></div><div className='prototype-opportunity-grid'>{opportunities.map((item,index)=><OpportunityCard key={item.id} opportunity={item} locale={locale} index={index}/>)}</div></section>}
+    {opportunities.length>0&&<section id='article-opportunities' className='editorial-section'><div className='section-heading'><h2>{t.opportunities}<span>↗</span></h2></div><div className='prototype-opportunity-grid'>{opportunities.map((item,index)=><OpportunityCard key={item.id} opportunity={item} locale={locale} context="related" index={index}/>)}</div></section>}
     <section id='article-sources' className='article-sources'>
       <h2>{t.sources}</h2>
       {sources.map(({ source, href }, index) => {

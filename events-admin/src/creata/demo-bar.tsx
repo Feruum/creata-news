@@ -1,3 +1,5 @@
+import './demo-bar.css'
+import { RotateCcw } from 'lucide-react'
 import {useQueryClient} from '@tanstack/react-query'
 import {useAdmin} from './hooks'
 import {applicationUrls,getDemoPipeline} from './demo'
@@ -9,5 +11,5 @@ const copy={
 }
 export function DemoBar(){
  const {locale}=useAdmin(),client=useQueryClient(),t=copy[locale]
- return <section className='callout' data-testid='admin-demo-notice'><p>{t.notice}</p><div className='form-actions'><a className='text-button' href={applicationUrls.editorial+'/today'}>{t.editorial}</a><a className='text-button' href={applicationUrls.hermes+'/sources'}>{t.hermes}</a><a className='text-button' href={applicationUrls.web+'/'+locale}>{t.site}</a><Button className='small' variant='ghost' onClick={async()=>{if(!window.confirm(t.confirm))return;(await getDemoPipeline()).reset();try{localStorage.removeItem('creata:demo:v1')}catch{}await client.invalidateQueries()}}>{t.reset}</Button></div></section>
+ return <section className='callout admin-demo-notice' data-testid='admin-demo-notice'><p>{t.notice}</p><div className='admin-demo-links'><a className='text-button' href={applicationUrls.editorial+'/today'}>{t.editorial}</a><a className='text-button' href={applicationUrls.hermes+'/sources'}>{t.hermes}</a><a className='text-button' href={applicationUrls.web+'/'+locale}>{t.site}</a><Button className='small admin-demo-reset' variant='ghost' aria-label={t.reset} title={t.reset} onClick={async()=>{if(!window.confirm(t.confirm))return;(await getDemoPipeline()).reset();try{localStorage.removeItem('creata:demo:v1')}catch{}await client.invalidateQueries()}}><RotateCcw size={14}/><span>{t.reset}</span></Button></div></section>
 }

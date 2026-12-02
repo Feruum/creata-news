@@ -7,10 +7,10 @@ import (
 )
 
 func (s *Server) followedStoryRoutes() {
-	s.handle("GET "+base+"/account/followed-stories", s.followedStories)
-	s.handle("POST "+base+"/account/followed-stories/{id}", s.followedStoryMutation)
-	s.handle("DELETE "+base+"/account/followed-stories/{id}", s.followedStoryMutation)
-	s.handle("POST "+base+"/account/followed-stories/{id}/read", s.readFollowedStory)
+	s.handle("GET "+base+"/account/followed-stories", s.storyDevelopmentRoute(s.followedStories))
+	s.handle("POST "+base+"/account/followed-stories/{id}", s.storyDevelopmentRoute(s.followedStoryMutation))
+	s.handle("DELETE "+base+"/account/followed-stories/{id}", s.storyDevelopmentRoute(s.followedStoryMutation))
+	s.handle("POST "+base+"/account/followed-stories/{id}/read", s.storyDevelopmentRoute(s.readFollowedStory))
 }
 
 func (s *Server) followedStories(w http.ResponseWriter, r *http.Request) error {

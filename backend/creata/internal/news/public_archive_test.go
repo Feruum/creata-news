@@ -180,3 +180,25 @@ func TestPublicOpportunityIDFilterStillRequiresApprovedFutureOpportunities(t *te
 		t.Fatalf("filtered opportunities = %v", filtered)
 	}
 }
+
+func TestPublishedArticleHistoricalAlias(t *testing.T) {
+	a := setupAPI(t)
+	ctx := context.Background()
+	if err := a.store.Write(ctx, func(tx *Tx) error {
+		current := Doc{"id": "alias-article", "slug": "current-alias", "status": "published", "revision": 2, "title": localized("Current title"), "body": localized("Current body")}
+		if err := tx.Put(ctx, "publication", current); err != nil {
+			return err
+		}
+		return tx.Put(ctx, "publication_version", Doc{"id": "alias-article:1", "articleId": "alias-article", "revision": 1, "slug": "historic-alias", "title": localized("Historic title")})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out := a.request("GET", "/public/articles/historic-alias", nil, 200, "")
+	if out["slug"] != "current-alias" || integer(out["revision"]) != 2 {
+		t.Fatalf("alias returned old snapshot: %v", out)
+	}
+	if err := a.store.Write(ctx, func(tx *Tx) error { return tx.Delete(ctx, "publication", "alias-article") }); err != nil {
+		t.Fatal(err)
+	}
+	a.request("GET", "/public/articles/historic-alias", nil, 404, "")
+}

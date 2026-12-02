@@ -1,0 +1,25 @@
+.quick-intake { margin-bottom: 18px; padding: 14px 18px; min-width: 0; }
+.quick-intake-receipts { min-width: 0; }
+.quick-intake-receipt-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.quick-intake .quick-intake-receipt-heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.quick-intake-receipts > p { font-size: 13px; line-height: 1.6; }
+.quick-intake-list { list-style: none; padding: 0; margin: 0; }
+.quick-intake-receipt { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.quick-intake-receipt:first-child { border-top: 0; }
+.quick-intake-receipt-source, .quick-intake-receipt-state { display: grid; min-width: 0; gap: 4px; }
+.quick-intake-receipt-source strong { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.quick-intake-receipt-source a { font-size: 12px; overflow-wrap: anywhere; }
+.quick-intake-receipt-source svg { flex-shrink: 0; }
+.quick-intake-status { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
+.quick-intake-status > span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.quick-intake-receipt[data-state='ready'] .quick-intake-status > span, .quick-intake-receipt[data-state='article'] .quick-intake-status > span { background: #317252; }
+.quick-intake-receipt:is([data-state='queued'], [data-state='running'], [data-state='classifying'], [data-state='drafting']) .quick-intake-status > span { background: var(--accent); }
+.quick-intake-receipt:is([data-state='failed'], [data-state='not_configured'], [data-state='selection_failed'], [data-state='draft_failed']) .quick-intake-status > span { background: #b4233c; }
+.quick-intake-prepared-text { min-height: 180px; }
+.quick-intake-receipt-state small { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.quick-intake-receipt-action { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+@media (max-width:760px) {
+  .quick-intake { padding: 12px 14px; }
+  .quick-intake-receipt { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .quick-intake-receipt-action { justify-content: flex-start; }
+}

@@ -44,13 +44,18 @@ test('authors read digests and catalogs without controls or requests for restric
   await expect(page.getByRole('button', { name: 'Добавить возможность', exact: true })).toHaveCount(0)
 })
 
-test('editors manage digests and catalogs while the audit remains restricted', async ({ page }) => {
+test('editor permissions match release mode; catalog editing and restricted audit', async ({ page }) => {
   await signIn(page, 'editor')
   await expect(auditLink(page)).toHaveCount(0)
 
   await page.goto('/digests')
-  await expect(page.getByRole('button', { name: 'Собрать выпуск', exact: true })).toBeEnabled()
-  await expect(page.getByRole('heading', { name: 'Доставка выпусков', exact: true })).toBeVisible()
+  if(process.env.CREATA_P0_TEST_MODE==='1'){
+    await expect(page.getByRole('button', { name: 'Собрать выпуск', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Доставка выпусков', exact: true })).toHaveCount(0)
+  }else{
+    await expect(page.getByRole('button', { name: 'Собрать выпуск', exact: true })).toBeEnabled()
+    await expect(page.getByRole('heading', { name: 'Доставка выпусков', exact: true })).toBeVisible()
+  }
 
   await page.goto('/authors')
   await expect(page.getByRole('button', { name: 'Добавить автора', exact: true })).toBeEnabled()
@@ -66,6 +71,7 @@ test('the chief editor can reach the audit from the sidebar', async ({ page }) =
     new URL(response.url()).pathname.endsWith('/admin/audit') && response.request().method() === 'GET',
   )
   await signIn(page, 'chief_editor')
+  if(!await auditLink(page).isVisible())await page.getByRole('button',{name:'Управление',exact:true}).click()
   await auditLink(page).click()
   await expect(page.getByRole('heading', { name: 'Журнал', exact: true })).toBeVisible()
   expect((await auditRead).ok()).toBe(true)

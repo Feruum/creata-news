@@ -11,7 +11,7 @@ func (s *Server) manualCollect(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if !has(u["roles"], "author") && !has(u["roles"], "editor") && !has(u["roles"], "chief_editor") {
+	if !editorialIntake(u) {
 		return errStatus(403, "Editorial submission denied")
 	}
 	d, e := decode(r)
@@ -39,10 +39,18 @@ func (s *Server) manualCollect(w http.ResponseWriter, r *http.Request) error {
 	if len(array(d["topics"])) > 12 {
 		return errStatus(400, "Too many source topics")
 	}
-	source := Doc{"id": id(), "name": "Editorial link Â· " + parsed.Hostname(), "type": "website", "url": link, "locale": lang, "topics": array(d["topics"]), "intervalMinutes": 1440, "active": false, "singlePage": true, "oneoff": true, "createdBy": u["id"], "createdAt": now()}
+	source := Doc{"id": id(), "name": "Editorial link · " + parsed.Hostname(), "type": "website", "url": link, "locale": lang, "topics": array(d["topics"]), "intervalMinutes": 1440, "active": false, "singlePage": true, "oneoff": true, "createdBy": u["id"], "createdAt": now()}
 	job := newJob("collect", Doc{"source": source, "actorId": u["id"]})
 	job["createdBy"] = u["id"]
 	e = s.Store.Write(r.Context(), func(t *Tx) error {
+		existing, err := activeManualSubmission(r.Context(), t, str(u["id"]), link, lang, array(source["topics"]))
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			job = existing
+			return nil
+		}
 		if e := t.Put(r.Context(), "source", source); e != nil {
 			return e
 		}
@@ -54,6 +62,10 @@ func (s *Server) manualCollect(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
+	// A duplicate submission can now return an existing running job. Do not expose its lease.
+	delete(job, "leaseToken")
+	delete(job, "leaseUntil")
+	delete(job, "workerId")
 	respond(w, 202, Doc{"job": job})
 	return nil
 }

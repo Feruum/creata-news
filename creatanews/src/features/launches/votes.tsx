@@ -30,10 +30,11 @@ export function LaunchVoteButton({id,slug,name,initialVotes,locale}:{id:string;s
   useEffect(()=>setCount(initialVotes),[initialVotes])
   useEffect(()=>{if(demo)setCount(initialVotes+(voted?1:0))},[demo,initialVotes,voted])
   const content=<><Triangle size={17} aria-hidden='true'/><AnimatedNumber value={count}/></>
+  if(auth.capabilities?.launchUGC===false&&!voted)return <span className={styles.count}>{l.disabled}</span>
   if(!loading&&!auth.user)return <Link className={styles.counter} aria-label={`${l.voteSignIn}: ${name} (${count})`} href={localePath(locale,`/profile?returnTo=${encodeURIComponent(localePath(locale,`/launches/${slug}`))}`)}>{content}</Link>
   async function toggle(){
     setBusy(true);setError(false)
     try{const result=await request<LaunchVoteState>(`/account/launches/${encodeURIComponent(id)}/vote`,{method:'POST',body:JSON.stringify({voted:!voted})});setCount(result.votes);context?.update(id,result.voted)}catch{setError(true)}finally{setBusy(false)}
   }
-  return <span className={styles.voteControl}><button type='button' className={styles.counter} disabled={loading||busy||!context?.ready} aria-pressed={voted} aria-label={`${voted?l.unvote:l.vote}: ${name} (${count})`} onClick={()=>void toggle()}>{content}</button>{error&&<span className={styles.voteError} role='alert'>{copy[locale].operationFailed}</span>}</span>
+  return <span className={styles.voteControl}><button type='button' className={styles.counter} disabled={loading||busy||!context?.ready} aria-pressed={voted} aria-label={`${voted?l.unvote:l.vote}: ${name} (${count})`} onClick={()=>void toggle()}>{auth.capabilities?.launchUGC===false?l.unvote:content}</button>{error&&<span className={styles.voteError} role='alert'>{copy[locale].operationFailed}</span>}</span>
 }

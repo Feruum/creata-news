@@ -136,8 +136,8 @@ func (s *Server) stagePostiz(t *Tx, ctx context.Context, a Doc, targets []postiz
 
 // Seed and content import intentionally call only publish(). Only the editorial
 // action and due scheduler may activate the selected revision's deliveries.
-func publishEditorial(t *Tx, ctx context.Context, a Doc, note string) error {
-	if e := publish(t, ctx, a, note); e != nil {
+func publishEditorial(t *Tx, ctx context.Context, a Doc, note string, storyDevelopmentEnabled bool) error {
+	if e := publish(t, ctx, a, note, storyDevelopmentEnabled); e != nil {
 		return e
 	}
 	if _, e := t.Exec(ctx, `UPDATE creata_postiz_delivery SET status='cancelled',updated_at=now()

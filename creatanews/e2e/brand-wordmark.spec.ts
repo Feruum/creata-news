@@ -49,9 +49,13 @@ test('reference wordmark fits homepage and internal headers in all locales',asyn
 
 test('editorial and Hermes use the full wordmark and the matching compact symbol',async({page})=>{
  await page.setViewportSize({width:1440,height:1000})
- for(const route of ['/editorial/today','/hermes/sources']){
+ const demo=Boolean(process.env.CREATA_FULL_DEMO_TEST_URL||process.env.CREATA_DEMO_TEST_URL)
+ const routes=demo?['/editorial/today','/hermes/sources']:[`${process.env.CREATA_EDITORIAL_TEST_URL||''}/today`,`${process.env.CREATA_HERMES_TEST_URL||''}/sources`]
+ test.skip(!demo&&(!process.env.CREATA_EDITORIAL_TEST_URL||!process.env.CREATA_HERMES_TEST_URL),'Requires the explicit live admin origins or full demo')
+ for(const route of routes){
   await page.goto(route)
   const logo=page.locator('.admin-creata-logo')
+  if(!demo){const role=page.getByLabel('Роль',{exact:true});await expect(role.or(logo).first()).toBeVisible();if(await role.isVisible()){await role.selectOption('admin');await page.getByRole('button',{name:'Войти в локальной разработке',exact:true}).click()}}
   await expect(logo).toBeVisible();await page.evaluate(()=>document.fonts.ready)
   await assertWordmark(logo)
   const size=await logo.locator('svg').boundingBox()
@@ -71,8 +75,11 @@ test('published newspaper and image fallback retain the reference logo',async({p
  expect(await news.evaluate(node=>getComputedStyle(node).fontFamily)).toContain('Creata Wordmark')
  await page.route('**/brand-test-missing.jpg',route=>route.fulfill({status:404,body:''}))
  await page.goto('/ru/v2')
- const card=page.getByTestId('home-story-rail').locator('article').filter({hasText:'Ucode'})
+ const cards=page.getByTestId('home-story-rail').locator('article')
  await expect.poll(async()=>Number(await page.getByTestId('home-story-rail').locator('..').getAttribute('data-snap-count'))).toBeGreaterThan(1)
+ const index=await cards.evaluateAll(nodes=>nodes.findIndex(node=>Boolean(node.querySelector('img'))))
+ expect(index).toBeGreaterThanOrEqual(0)
+ const card=cards.nth(index)
  await card.scrollIntoViewIfNeeded()
  await card.locator('img').evaluate(node=>{(node as HTMLImageElement).src='/brand-test-missing.jpg'})
  await assertWordmark(card.locator('.media-fallback .creata-wordmark'))

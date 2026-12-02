@@ -42,7 +42,7 @@ test('site text is saved on backend, previewed privately and published without r
   await page.getByRole('button',{name:'Опубликовать',exact:true}).click()
   await expect(page.locator('.section-head .badge')).toHaveText('Опубликовано')
   expect(await(await context.request.get(web+'/ru/about')).text()).toContain(marker)
-  await page.screenshot({path:resolve(import.meta.dirname,'../../.runtime/screenshots/site-content-editor.png'),fullPage:true})
+  await page.screenshot({path:resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'),'site-content-editor.png'),fullPage:true})
  }finally{
   const session=await(await context.request.get(api+'/api/creata/v1/auth/me')).json(),headers={'X-CSRF-Token':session.csrfToken}
   const latest=await(await context.request.get(api+'/api/creata/v1/admin/pages/about')).json()
@@ -58,7 +58,20 @@ test('media library uses backend assets and preserves Creata shell in both theme
  await expect(page.locator('tbody tr').first()).toBeVisible()
  await page.locator('.toolbar').getByRole('textbox').fill('cover.png')
  await expect(page.locator('tbody tr')).toHaveCount(1)
- await expect(page.locator('tbody img')).toHaveAttribute('src',/\/media\/imports\//)
+ const thumbnail=page.locator('tbody img')
+ if(process.env.CREATA_P0_TEST_MODE==='1'){
+  await expect(thumbnail).toHaveAttribute('src',process.env.CREATA_WEB_TEST_URL+'/newspaper/issues/01/cover.png')
+ }else await expect(thumbnail).toHaveAttribute('src',/\/media\/imports\//)
+ await thumbnail.scrollIntoViewIfNeeded()
+ await expect.poll(()=>thumbnail.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0)
+ const previewURL=await thumbnail.getAttribute('src')
+ await page.locator('tbody tr').getByRole('button').first().click()
+ const modal=page.getByRole('dialog')
+ await expect(modal.locator('a[target="_blank"]')).toHaveAttribute('href',previewURL!)
+ await expect(modal.locator('img')).toHaveAttribute('src',previewURL!)
+ await expect.poll(()=>modal.locator('img').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0)
+ await modal.getByRole('button',{name:'Закрыть',exact:true}).click()
+ await expect(modal).not.toBeVisible()
  for(const width of [1440,768,360]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}
  await page.getByRole('button',{name:'Сменить тему',exact:true}).click()
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark')

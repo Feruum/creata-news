@@ -5,9 +5,9 @@ import { siteOrigin } from '@/lib/api'
 test('the sitemap lists graphics at their canonical chart URLs', async () => {
   const title = { ru: 'Материал', kk: 'Мақала', en: 'Story' }
   const articles = [
-    { slug: 'news-story', format: 'article', status: 'published', title },
-    { slug: 'data-story', format: 'graphic', status: 'published', title },
-    { slug: 'private-data', format: 'graphic', status: 'draft', title },
+    { slug: 'news-story', format: 'article', status: 'published', title, body:title, lead:title,graphic:{methodology:title} },
+    { slug: 'data-story', format: 'graphic', status: 'published', title, body:title, lead:title,graphic:{methodology:title} },
+    { slug: 'private-data', format: 'graphic', status: 'draft', title,body:title },
   ]
   const fetchApi = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(async (input: RequestInfo | URL) => {
     const url = new URL(String(input))

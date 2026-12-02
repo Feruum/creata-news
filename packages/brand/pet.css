@@ -1,0 +1,161 @@
+/* Transparent character and held-pose atlases shared by the public and admin apps. */
+.creati-pet {
+  position: fixed;
+  z-index: 35;
+  top: 0;
+  left: 0;
+  width: 64px;
+  height: 64px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  contain: layout style;
+}
+
+.creati-pet[data-ready="false"] { visibility: hidden; }
+.creati-pet[data-hidden="true"] {
+  top: auto;
+  left: auto;
+  bottom: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  transform: none !important;
+}
+
+.creati-cat,
+.creati-restore {
+  appearance: none;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  touch-action: none;
+  pointer-events: auto;
+  border-radius: 12px;
+}
+
+.creati-cat { cursor: grab; }
+.creati-pet[data-held="true"] .creati-cat { cursor: grabbing; }
+.creati-cat:focus-visible, .creati-restore:focus-visible, .creati-options:focus-visible, .creati-menu button:focus-visible {
+  outline: 2px solid var(--creata-accent, #4b44f6);
+  outline-offset: 2px;
+}
+.creati-swing {
+  position: absolute;
+  display: block;
+  inset: 0;
+  transform-origin: 50% 22%;
+  pointer-events: none;
+}
+.creati-held-sprite {
+  position: absolute;
+  display: block;
+  visibility: hidden;
+  inset: 0;
+  background: url('./assets/creati-held.png') no-repeat 0 0 / 200% 200%;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 1px #0e0e103b);
+}
+.creati-pet[data-held="true"] .creati-held-sprite { visibility: visible; }
+.creati-pet[data-held="true"] .creati-swing .creati-sprite { visibility: hidden; }
+.creati-swing[data-held-frame="left"] .creati-held-sprite { background-position: 100% 0; }
+.creati-swing[data-held-frame="right"] .creati-held-sprite { background-position: 0 100%; }
+.creati-swing[data-held-frame="dizzy"] .creati-held-sprite { background-position: 100% 100%; }
+.creati-sprite {
+  position: absolute;
+  display: block;
+  inset: 0;
+  background-image: url('./assets/creati-pet.png');
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #0e0e103b);
+}
+.creati-sprite[data-facing="right"] { transform: scaleX(-1); }
+.creati-cat[data-pose="run"] .creati-sprite { translate: 0 -4px; }
+.creati-restore {
+  cursor: pointer;
+  background: var(--creata-panel, #fff);
+  box-shadow: 0 1px 9px #18171b16;
+  border: 1px solid var(--creata-border, #dddde5);
+}
+.creati-options {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--creata-border, #dddde5);
+  border-radius: 999px;
+  background: var(--creata-panel, #fff);
+  color: var(--creata-text, #18171b);
+  padding: 0;
+  font: 700 18px/1 system-ui, sans-serif;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.creati-pet:hover .creati-options,
+.creati-pet:focus-within .creati-options,
+.creati-pet[data-open="true"] .creati-options {
+  opacity: 1;
+  pointer-events: auto;
+}
+.creati-pet[data-held="true"] .creati-options { opacity: 0; pointer-events: none; }
+
+.creati-menu {
+  position: absolute;
+  z-index: 1;
+  min-width: 142px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  background: var(--creata-panel, #fff);
+  border: 1px solid var(--creata-border, #dddde5);
+  color: var(--creata-text, #18171b);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #18171b24;
+  pointer-events: auto;
+}
+.creati-pet[data-menu-align="start"] .creati-menu { left: 0; }
+.creati-pet[data-menu-align="end"] .creati-menu { right: 0; }
+.creati-pet[data-menu-side="above"] .creati-menu { bottom: calc(100% + 6px); }
+.creati-pet[data-menu-side="below"] .creati-menu { top: calc(100% + 6px); }
+.creati-menu button {
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 5px;
+  text-align: start;
+  color: inherit;
+  font: 500 13px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.creati-menu button:hover, .creati-menu button:focus-visible { background: var(--creata-soft, #ecebff); }
+
+@media (max-width: 899px) {
+  .creati-pet[data-public="true"][data-hidden="true"] { bottom: 100px; }
+}
+@media (hover: none), (pointer: coarse) {
+  .creati-options {
+    width: 32px;
+    height: 32px;
+    top: -8px;
+    right: -8px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .creati-options::before { content: ""; position: absolute; inset: -6px; }
+  .creati-menu button { min-height: 44px; }
+}

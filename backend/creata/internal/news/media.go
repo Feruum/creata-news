@@ -23,6 +23,9 @@ func (s *Server) mediaRoutes() {
 		if !strings.HasPrefix(legacy, "/news/photos/") && !strings.HasPrefix(legacy, "/newspaper/issues/") {
 			return errStatus(404, "Legacy media not found")
 		}
+		if s.Config.p0Release() && protectedIssuePath(legacy) {
+			return s.serveProtectedIssueMedia(w, r, legacy)
+		}
 		rows, e := s.Store.Pool.Query(r.Context(), "SELECT data->>'url' FROM creata_records WHERE kind='media' AND data->>'legacyPath'=$1 LIMIT 1", legacy)
 		if e != nil {
 			return e
@@ -44,7 +47,23 @@ func (s *Server) mediaRoutes() {
 	s.handle("DELETE "+base+"/admin/media/{id}", s.deleteMedia)
 	s.handle("POST "+base+"/admin/media/cleanup", s.cleanupMedia)
 	if s.Config.Environment != "production" && s.Config.S3Endpoint == "" {
-		s.mux.Handle("GET /media/", http.StripPrefix("/media/", http.FileServer(http.Dir(s.Config.MediaDir))))
+		files := http.StripPrefix("/media/", http.FileServer(http.Dir(s.Config.MediaDir)))
+		s.mux.Handle("GET /media/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.Config.p0Release() {
+				key := strings.TrimPrefix(r.URL.Path, "/media/")
+				var protected bool
+				err := s.Store.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM creata_records WHERE kind='media' AND data->>'key'=$1 AND data->>'legacyPath' LIKE '/newspaper/issues/01/%')`, key).Scan(&protected)
+				if err != nil {
+					http.Error(w, "Media unavailable", 503)
+					return
+				}
+				if protected || strings.HasPrefix(key, "protected-issues/") {
+					http.NotFound(w, r)
+					return
+				}
+			}
+			files.ServeHTTP(w, r)
+		}))
 	}
 }
 func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) error {
@@ -140,14 +159,14 @@ func hmacBytes(key []byte, value string) []byte {
 func (s *Server) s3Put(r *http.Request, key, mime string, data []byte) (string, error) {
 	return s.s3Object(r.Context(), http.MethodPut, key, mime, data)
 }
-func (s *Server) s3Object(ctx context.Context, method, key, mime string, data []byte) (string, error) {
+func (s *Server) signedS3Request(ctx context.Context, method, key, mime string, data []byte) (*http.Request, error) {
 	c := s.Config
 	if c.S3Bucket == "" || c.S3AccessKey == "" || c.S3SecretKey == "" {
-		return "", errStatus(503, "S3 storage is not configured")
+		return nil, errStatus(503, "S3 storage is not configured")
 	}
 	u, e := url.Parse(strings.TrimRight(c.S3Endpoint, "/") + "/" + c.S3Bucket + "/" + key)
 	if e != nil {
-		return "", e
+		return nil, e
 	}
 	t := time.Now().UTC()
 	amz, date := t.Format("20060102T150405Z"), t.Format("20060102")
@@ -166,12 +185,20 @@ func (s *Server) s3Object(ctx context.Context, method, key, mime string, data []
 	signature := hex.EncodeToString(hmacBytes(signingKey, toSign))
 	req, e := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(data))
 	if e != nil {
-		return "", e
+		return nil, e
 	}
 	req.Header.Set("Content-Type", mime)
 	req.Header.Set("X-Amz-Date", amz)
 	req.Header.Set("X-Amz-Content-Sha256", payload)
 	req.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s", c.S3AccessKey, scope, signedHeaders, signature))
+	return req, nil
+}
+func (s *Server) s3Object(ctx context.Context, method, key, mime string, data []byte) (string, error) {
+	req, e := s.signedS3Request(ctx, method, key, mime, data)
+	if e != nil {
+		return "", e
+	}
+
 	res, e := s.client.Do(req)
 	if e != nil {
 		return "", e
@@ -184,5 +211,5 @@ func (s *Server) s3Object(ctx context.Context, method, key, mime string, data []
 	if public != "" {
 		return strings.TrimRight(public, "/") + "/" + key, nil
 	}
-	return u.String(), nil
+	return req.URL.String(), nil
 }

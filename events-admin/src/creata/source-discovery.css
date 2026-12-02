@@ -1,0 +1,52 @@
+.source-discovery {
+  margin-block-end: 18px;
+}
+.source-discovery-header,
+.source-discovery-status,
+.source-discovery-name,
+.source-discovery-links {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.source-discovery-header {
+  justify-content: space-between;
+  margin-block-end: 8px;
+}
+.source-discovery-status {
+  align-items: center;
+  color: var(--muted-foreground);
+  margin-block-end: 8px;
+  font-size: .875rem;
+}
+.source-discovery-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.source-discovery-item {
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-block: 14px;
+  overflow-wrap: anywhere;
+}
+.source-discovery-item:last-child {
+  padding-block-end: 0;
+}
+.source-discovery-name h3 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+.source-discovery-name span,
+.source-discovery-links,
+.source-discovery-sample {
+  font-size: .875rem;
+}
+.source-discovery-sample {
+  margin-block: 4px 8px;
+}

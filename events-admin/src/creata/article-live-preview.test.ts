@@ -84,3 +84,18 @@ test('the Media cover preview shows a Hermes cover and its attribution in the or
   expect(renderCover(manualCover, campus)).not.toContain(campus.url)
   expect(renderCover()).toContain('cover-placeholder')
 })
+
+test('live preview identifies its unsaved local content as distinct from the staff preview', () => {
+  expect(renderPhotos([campus])).toContain('Local preview — includes unsaved changes')
+})
+
+test('live preview hides archived story panels while retaining the article prose', () => {
+  const text = (en: string) => ({ ...emptyText(), en })
+  const article = { title: text('Article'), body: text(prose), actions: text('Hidden practical advice'),
+    actionGuide: { audience: text('Hidden audience'), steps: text('Hidden instructions'), sourceUrl: 'https://example.org/guide' },
+    storyUpdates: [{ id: 'past', occurredAt: '2026-11-20T00:00:00Z', title: text('Hidden timeline'), body: text('Hidden update'), sourceUrl: 'https://example.org/update' }],
+  } as Article
+  const html = renderToStaticMarkup(createElement(ArticleLivePreview, { article, language: 'en', label: 'Live preview', publicWebsite: 'https://example.org' }))
+  expect(html).toContain(prose)
+  for (const hidden of ['Hidden practical advice', 'Hidden audience', 'Hidden instructions', 'Hidden timeline', 'live-timeline', 'live-action-guide']) expect(html).not.toContain(hidden)
+})

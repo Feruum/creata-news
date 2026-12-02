@@ -1,6 +1,7 @@
 /** Explicit development seed conversion; never invoked by production startup. */
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
+import {dirname,resolve} from 'node:path'
 const context={window:{} as any}
 runInNewContext(readFileSync(new URL('./fixtures/prototype-seed.js', import.meta.url),'utf8'),context)
 const original=context.window.CN_SEED
@@ -37,4 +38,7 @@ const opportunities=original.opportunities.filter((o:any)=>opportunityKk[o.id]).
  photo:o.photo?.replace('assets/','/news/'),forWhom:{ru:o.forWhom,en:o.forWhom_en,kk:opportunityKk[o.id].audience}
 }))
 const seed={categories,authors,articles,opportunities}
-mkdirSync('.runtime',{recursive:true});writeFileSync('.runtime/dev-seed.json',JSON.stringify(seed,null,2));console.log(`Development seed: ${articles.length} articles, ${categories.length} categories, ${authors.length} authors, ${opportunities.length} opportunities`)
+const outputs=process.argv.slice(2).filter(arg=>arg.startsWith('--output='))
+if(outputs.length>1||process.argv.slice(2).length!==outputs.length||outputs.some(arg=>!arg.slice(9)))throw Error('Usage: dev-seed.ts [--output=path]')
+const output=resolve(outputs[0]?.slice(9)||'.runtime/dev-seed.json')
+mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify(seed,null,2));console.log(`Development seed: ${articles.length} articles, ${categories.length} categories, ${authors.length} authors, ${opportunities.length} opportunities`)

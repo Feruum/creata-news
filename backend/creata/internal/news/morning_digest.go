@@ -12,6 +12,7 @@ const defaultMorningDigestHour = 9
 type digestSelection struct {
 	now           time.Time
 	morningCutoff time.Time
+	windowStart   time.Time
 }
 
 func isCentralAsianRegion(region any) bool {

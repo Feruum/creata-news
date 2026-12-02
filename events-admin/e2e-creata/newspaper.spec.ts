@@ -53,7 +53,7 @@ test('newsroom creates a photographed issue, previews, publishes a snapshot and 
   await expect(preview.locator('.managed-newspaper-sheet')).toHaveCount(2)
   await expect(preview.getByRole('heading', { level: 1 })).toHaveText(secondTitle)
   await preview.close()
-  await page.screenshot({ path: resolve(import.meta.dirname, '../../.frontend-workbench/gazeta/admin-issue.png'), fullPage: true })
+  await page.screenshot({ path: resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'),'admin-issue.png'), fullPage: true })
   await page.getByRole('button', { name: 'Опубликовать', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Опубликовать', exact: true }).click()
   await expect(page.locator('.page-head .badge')).toHaveText('Опубликовано')
@@ -69,7 +69,7 @@ test('newsroom creates a photographed issue, previews, publishes a snapshot and 
   const sheet = await publicPage.locator('.managed-newspaper-sheet').first().boundingBox()
   const headline = await publicPage.getByRole('heading', { level: 1 }).boundingBox()
   expect(headline!.width).toBeGreaterThan(sheet!.width * .75)
-  await publicPage.screenshot({ path: resolve(import.meta.dirname, '../../.frontend-workbench/gazeta/published-managed-issue.png') })
+  await publicPage.screenshot({ path: resolve(process.env.CREATA_TEST_SCREENSHOT_DIR||resolve(import.meta.dirname,'../../.runtime/screenshots'),'published-managed-issue.png') })
   for (const width of [360, 768]) {
     await publicPage.setViewportSize({ width, height: 900 })
     expect(await publicPage.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)

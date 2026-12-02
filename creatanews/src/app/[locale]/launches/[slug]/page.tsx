@@ -5,13 +5,15 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft,ArrowUpRight } from 'lucide-react'
-import { PublicApiError,getCategories } from '@/lib/api'
+import { PublicApiError,getCategories,siteOrigin } from '@/lib/api'
 import { copy,formatDate,isLocale,localePath,localize } from '@/lib/i18n'
 import { regionLabel } from '@/lib/topics'
 import { StateMessage } from '@/components/state-message'
 import { MediaImage } from '@/components/media-image'
 import { StoryCarousel } from '@/components/skiper'
 import { getLaunch,getLaunches } from '@/features/launches/data'
+import {publishedAlternates} from '@/lib/public-seo'
+import {locales} from '@/lib/i18n'
 import { launchCopy, launchText } from '@/features/launches/copy'
 import { LaunchCard } from '@/features/launches/launch-card'
 import { LaunchVoteButton,LaunchVotesProvider } from '@/features/launches/votes'
@@ -25,7 +27,9 @@ export async function generateMetadata({params}:Props):Promise<Metadata> {
   try{
     const launch=await getLaunch(slug)
     const description = launchText(launch.tagline, locale).text
-    return {title:launch.name,description,alternates:{canonical:localePath(locale,`/launches/${slug}`),languages:Object.fromEntries(['ru','kk','en'].map(lang=>[lang,`/${lang}/launches/${slug}`]))},openGraph:{title:launch.name,description,...(launch.photo?{images:[launch.photo]}:{})}}
+    const available=locales.filter(lang=>launch.tagline?.[lang]?.trim()&&launch.description?.[lang]?.trim())
+    if(demoMode||launch.status!=='published'||!available.includes(locale))return {robots:{index:false,follow:false}}
+    return {title:launch.name,description,alternates:publishedAlternates(siteOrigin(),`/launches/${encodeURIComponent(launch.slug)}`,locale,available),openGraph:{title:launch.name,description,...(launch.photo?{images:[launch.photo]}:{})}}
   }catch{return {title:launchCopy[locale].title,robots:{index:false,follow:false}}}
 }
 export default async function Page({params}:Props) {

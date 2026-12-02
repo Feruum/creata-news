@@ -20,13 +20,25 @@ class AccountingRecoveryTests(unittest.TestCase):
     def api(self):
         endpoint=f'http://127.0.0.1:{self.server.server_port}/v1'
         class API:
-            def __init__(self):self.checkpoints={};self.fail_commit=True;self.fail_checkpoint=0;self.reservations=0;self.commits=[];self.configured=True;self.checkpoint_status=503
-            def get(self,path):return {'endpoint':endpoint,'model':'fixture','apiKey':'fixture' if self.configured else '','dailyBudgetUsd':5,'inputPricePerMillion':1,'outputPricePerMillion':2,'categories':[{'id':'ai'}]}
+            def __init__(self):self.checkpoints={};self.fail_commit=True;self.fail_checkpoint=0;self.reservations=0;self.commits=[];self.configured=True;self.checkpoint_status=503;self.outcomes={};self.reserved=[];self.model="fixture";self.fail_reserve=False
+            def get(self,path):
+                if path.endswith('/status'):return dict(self.outcomes[path.split('/')[-2]])
+                if '/internal/ai/requests/' in path:raise APIError(404,'Reservation not found')
+                return {'endpoint':endpoint,'model':self.model,'apiKey':'fixture' if self.configured else '','dailyBudgetUsd':5,'inputPricePerMillion':1,'outputPricePerMillion':2,'categories':[{'id':'ai'}]}
             def post(self,path,data):
-                if path.endswith('/reserve'):self.reservations+=1;return {'reservationId':'reservation-'+str(self.reservations)}
+                if path.endswith('/reserve'):
+                    if self.fail_reserve:raise APIError(429,'Budget exhausted')
+                    self.reservations+=1;rid='reservation-'+str(self.reservations);self.reserved.append(copy.deepcopy(data));self.outcomes[rid]={'outcome':'reserved'}
+                    return {'reservationId':rid,'handoffRequired':True}
+                if path.endswith('/handoff'):
+                    row=self.outcomes[path.split('/')[-2]]
+                    if row['outcome']!='reserved':return {'authorized':False,**row}
+                    row['outcome']='handoff_started';return {'authorized':True,**row}
+                if path.endswith('/unknown'):
+                    self.outcomes[path.split('/')[-2]]['outcome']='unknown';return {'ok':True}
                 if path.endswith('/commit'):
                     if self.fail_commit:raise APIError(503,'Accounting transport unavailable')
-                    self.commits.append(copy.deepcopy(data));return {'ok':True}
+                    self.commits.append(copy.deepcopy(data));self.outcomes[data['reservationId']]['outcome']='committed';return {'ok':True}
                 if path.endswith('/checkpoint'):
                     if data['status']=='succeeded' and self.fail_checkpoint:
                         self.fail_checkpoint-=1;raise APIError(self.checkpoint_status,'Checkpoint transport unavailable')
@@ -34,6 +46,34 @@ class AccountingRecoveryTests(unittest.TestCase):
                 return {}
         return API()
     def job(self):return {'id':'paid-classification','leaseToken':'lease','kind':'classify','payload':{'story':{'url':'https://example.com/source','text':'Creata Lab reported Evidence.'}}}
+    def test_rejected_unhanded_reserve_recovers_after_configuration_change(self):
+        api=self.api();api.fail_commit=False;api.fail_reserve=True
+        job=self.job()
+        with self.assertRaises(APIError):Pipeline(api).process(copy.deepcopy(job))
+        self.assertEqual(self.server.fixture_counts,{})
+        api.fail_reserve=False;api.model='replacement-model'
+        self.assertTrue(Pipeline(api).process(copy.deepcopy(job))['facts'])
+        self.assertEqual(self.server.fixture_counts,{'classify':1})
+        self.assertEqual(api.reserved[-1]['model'],'replacement-model')
+
+    def test_unknown_paid_handoff_never_repeats_until_evidence(self):
+        from hermes.accounting import UnknownAfterHandoff,reconcile_outbox,load_record
+        api=self.api();api.fail_commit=False;self.server.fixture_fail_review=True
+        job={'id':'unknown-review','leaseToken':'lease','kind':'draft','payload':{'story':{'url':'https://example.com/source','text':'Fixture evidence'}}}
+        with self.assertRaises(UnknownAfterHandoff):Pipeline(api).process(copy.deepcopy(job))
+        record=load_record(job['id'],'review');self.assertEqual(record['state'],'unknown')
+        self.assertEqual(api.reserved[-1]['jobId'],job['id']);self.assertEqual(api.reserved[-1]['phase'],'review');self.assertEqual(api.reserved[-1]['model'],'fixture')
+        self.assertEqual(len(api.commits),2)
+        reconcile_outbox(api)
+        retry=copy.deepcopy(job);retry['checkpoints']=copy.deepcopy(api.checkpoints)
+        with self.assertRaises(UnknownAfterHandoff):Pipeline(api).process(retry)
+        self.assertEqual(self.server.fixture_counts,{'research':1,'draft':1,'review':1})
+        api.outcomes[record['reservationId']]={'outcome':'known_rejected','resolvedAt':'fixture-proof','costUsd':0,'inputTokens':0,'outputTokens':0}
+        reconcile_outbox(api)
+        retry=copy.deepcopy(job);retry['checkpoints']=copy.deepcopy(api.checkpoints)
+        self.assertTrue(Pipeline(api).process(retry)['researchBrief']['facts'])
+        self.assertEqual(self.server.fixture_counts,{'research':1,'draft':1,'review':2})
+
     def test_commit_failure_preserves_paid_phase_and_retry_does_not_recall_provider(self):
         api=self.api();job=self.job()
         with self.assertRaises(APIError):Pipeline(api).process(job)

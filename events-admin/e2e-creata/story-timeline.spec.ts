@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
+import { storyDevelopmentVisible } from '@creata/contracts'
+
+test.skip(!storyDevelopmentVisible, 'Story development is temporarily hidden in the editorial interface')
 
 async function editorialAction(page: Page, name: string) {
+  if (!await page.locator('.editor-controls').getByRole('button', { name, exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'Другие действия', exact: true }).click()
+  }
   await page.locator('.editor-controls').getByRole('button', { name, exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name, exact: true }).click()
@@ -8,7 +14,6 @@ async function editorialAction(page: Page, name: string) {
 }
 
 async function publish(page: Page) {
-  await editorialAction(page, 'На проверку')
   await editorialAction(page, 'Одобрить')
   await editorialAction(page, 'Опубликовать')
   await expect(page.locator('.page-actions .badge')).toHaveText('Опубликовано')
@@ -71,7 +76,6 @@ test('editor publishes a developing story and a reader follows its next approved
   await announcement.getByLabel('Заголовок обновления', { exact: true }).fill('Program announced')
   await announcement.getByLabel('Текст обновления', { exact: true }).fill('The organizer announced the program.')
   await editor.getByRole('button', { name: 'RU', exact: true }).click()
-  await editor.getByRole('button', { name: 'Живой предпросмотр', exact: true }).click()
   const preview = editor.getByRole('region', { name: 'Живой предпросмотр' })
   await expect(preview.getByRole('heading', { name: 'Анонс программы', exact: true })).toBeVisible()
   await expect(preview.getByRole('link', { name: 'Источник инструкции', exact: true })).toHaveAttribute('href', 'https://example.org/creata-accelerator/rules')
@@ -143,7 +147,7 @@ test('editor publishes a developing story and a reader follows its next approved
     expect(errors).toEqual([])
   } finally {
     await readerContext.close()
-    if (await page.locator('.editor-controls').getByRole('button', { name: 'Снять с публикации', exact: true }).isEnabled().catch(() => false)) {
+    if (await page.locator('.page-actions .badge').textContent() === 'Опубликовано') {
       await editorialAction(page, 'Снять с публикации')
     }
   }

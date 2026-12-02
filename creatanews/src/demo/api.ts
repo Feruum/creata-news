@@ -1,4 +1,4 @@
-import {ApiError,type Article,type Author,type Category,type Launch,type Opportunity,type SitePage,type NewspaperPublication} from '@creata/contracts'
+import {ApiError,storyDevelopmentVisible,withoutStoryDevelopment,type Article,type Author,type Category,type Launch,type Opportunity,type SitePage,type NewspaperPublication} from '@creata/contracts'
 import source from './content.json'
 const data=source as unknown as {articles:Article[];authors:Author[];categories:Category[];opportunities:Opportunity[];launches:Launch[];pages:SitePage[];newspapers:NewspaperPublication[]}
 function missing():never{throw new ApiError(404,'Demo resource not found','demo_not_found')}
@@ -30,7 +30,7 @@ export function readDemoPublic(path:string):unknown{
  }else if(kind==='pages')result=data.pages.find(page=>page.slug===id)||missing()
  else if(kind==='newspapers')result=id?find(data.newspapers):list(data.newspapers)
  else return missing()
- return structuredClone(result)
+ return storyDevelopmentVisible?structuredClone(result):withoutStoryDevelopment(structuredClone(result))
 }
 
 /** No proxying of admin/auth/delivery operations in a public demo deployment. */

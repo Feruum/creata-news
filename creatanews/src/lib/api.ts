@@ -70,3 +70,18 @@ export async function getArticleCards(locale: Locale, filters: Record<string,str
   return {...result, data: result.data.map(item => 'body' in item ? item : {...item, body: {ru: '', kk: '', en: ''}})}
 }
 export const getPopularArticles = (locale: Locale) => loadList<Article>(`/public/popular${buildQuery({locale})}`)
+
+// Use full published snapshots so a title-only fallback is never indexed.
+export async function articlesForSitemap():Promise<Article[]> {
+ if(demoMode)return []
+ const result:Article[]=[],seen=new Set<string>()
+ let cursor:string|undefined
+ do {
+  const page:{items:Article[];nextCursor?:string}=await serverApi(`/public/articles${buildQuery({limit:'100',includeTotal:'0',cursor})}`)
+  result.push(...page.items)
+  cursor=page.nextCursor
+  if(cursor&&seen.has(cursor))throw new Error('Repeated article archive cursor')
+  if(cursor)seen.add(cursor)
+ }while(cursor)
+ return result
+}

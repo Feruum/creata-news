@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"io"
 	"log/slog"
 	"net"
@@ -25,12 +26,20 @@ import (
 const base = "/api/creata/v1"
 
 type Config struct {
-	DatabaseURL, Environment, Address                                  string
-	PublicURL, APIURL, CookieDomain                                    string
-	Origins                                                            []string
-	SessionSecret, WorkerToken, BotServiceToken, SSRToken              string
-	TrustedProxies                                                     string
-	DevAuth, AllowPrivateSources                                       bool
+	DatabaseURL, Environment, Address                     string
+	PublicURL, APIURL, CookieDomain                       string
+	Origins                                               []string
+	SessionSecret, WorkerToken, BotServiceToken, SSRToken string
+	TrustedProxies                                        string
+	DevAuth, AllowPrivateSources                          bool
+	SourceDiscoveryEnabled                                bool
+	StoryDevelopmentEnabled                               bool
+	ReaderMetricsSeries                                   string
+	P0ReleaseMode                                         bool
+	ProtectedIssueStorageVerified                         bool
+	P0DeliveryAdmission                                   string
+	// Assigned only by the validated disposable --test-schema CLI path.
+	VerificationInstance                                               string
 	GoogleClientID, GoogleClientSecret                                 string
 	TelegramClientID, TelegramClientSecret                             string
 	BotUsername, ChannelID                                             string
@@ -42,38 +51,46 @@ type Config struct {
 
 func ConfigFromEnv() Config {
 	telegramBotConfigured, telegramBotKnown := os.LookupEnv("CREATA_TELEGRAM_BOT_CONFIGURED")
+	environment := env("CREATA_ENV", "development")
+	discovery := os.Getenv("CREATA_SOURCE_DISCOVERY")
 	return Config{
-		DatabaseURL:             os.Getenv("DATABASE_URL"),
-		Environment:             env("CREATA_ENV", "development"),
-		Address:                 env("CREATA_ADDRESS", ":5555"),
-		PublicURL:               env("CREATA_PUBLIC_URL", "http://localhost:3002"),
-		APIURL:                  env("CREATA_API_URL", "http://localhost:5555"),
-		CookieDomain:            os.Getenv("CREATA_COOKIE_DOMAIN"),
-		Origins:                 strings.Split(env("CREATA_ORIGINS", "http://localhost:3002,http://localhost:6868,http://localhost:5174"), ","),
-		SessionSecret:           os.Getenv("CREATA_SESSION_SECRET"),
-		WorkerToken:             os.Getenv("CREATA_WORKER_TOKEN"),
-		BotServiceToken:         os.Getenv("CREATA_BOT_SERVICE_TOKEN"),
-		SSRToken:                os.Getenv("CREATA_SSR_TOKEN"),
-		TrustedProxies:          os.Getenv("CREATA_TRUSTED_PROXIES"),
-		DevAuth:                 os.Getenv("CREATA_DEV_AUTH") == "1",
-		AllowPrivateSources:     os.Getenv("CREATA_ALLOW_PRIVATE_SOURCES") == "1",
-		GoogleClientID:          os.Getenv("CREATA_GOOGLE_CLIENT_ID"),
-		GoogleClientSecret:      os.Getenv("CREATA_GOOGLE_CLIENT_SECRET"),
-		TelegramClientID:        os.Getenv("CREATA_TELEGRAM_CLIENT_ID"),
-		TelegramClientSecret:    os.Getenv("CREATA_TELEGRAM_CLIENT_SECRET"),
-		BotUsername:             os.Getenv("CREATA_TELEGRAM_BOT_USERNAME"),
-		ChannelID:               os.Getenv("CREATA_TELEGRAM_CHANNEL_ID"),
-		TelegramChannelOnly:     os.Getenv("CREATA_TELEGRAM_CHANNEL_ONLY") == "1",
-		TelegramBotUnconfigured: telegramBotKnown && telegramBotConfigured != "1",
-		MediaDir:                env("CREATA_MEDIA_DIR", ".runtime/media"),
-		S3Endpoint:              os.Getenv("CREATA_S3_ENDPOINT"),
-		S3Region:                env("CREATA_S3_REGION", "us-east-1"),
-		S3Bucket:                os.Getenv("CREATA_S3_BUCKET"),
-		S3AccessKey:             os.Getenv("CREATA_S3_ACCESS_KEY"),
-		S3SecretKey:             os.Getenv("CREATA_S3_SECRET_KEY"),
-		PostizAPIKey:            os.Getenv("CREATA_POSTIZ_API_KEY"),
-		PostizAPIURL:            os.Getenv("CREATA_POSTIZ_API_URL"),
-		PostizMode:              os.Getenv("CREATA_POSTIZ_MODE"),
+		DatabaseURL:                   os.Getenv("DATABASE_URL"),
+		Environment:                   environment,
+		Address:                       env("CREATA_ADDRESS", ":5555"),
+		PublicURL:                     env("CREATA_PUBLIC_URL", "http://localhost:3002"),
+		APIURL:                        env("CREATA_API_URL", "http://localhost:5555"),
+		CookieDomain:                  os.Getenv("CREATA_COOKIE_DOMAIN"),
+		Origins:                       strings.Split(env("CREATA_ORIGINS", "http://localhost:3002,http://localhost:6868,http://localhost:5174"), ","),
+		SessionSecret:                 os.Getenv("CREATA_SESSION_SECRET"),
+		WorkerToken:                   os.Getenv("CREATA_WORKER_TOKEN"),
+		BotServiceToken:               os.Getenv("CREATA_BOT_SERVICE_TOKEN"),
+		SSRToken:                      os.Getenv("CREATA_SSR_TOKEN"),
+		TrustedProxies:                os.Getenv("CREATA_TRUSTED_PROXIES"),
+		DevAuth:                       os.Getenv("CREATA_DEV_AUTH") == "1",
+		AllowPrivateSources:           os.Getenv("CREATA_ALLOW_PRIVATE_SOURCES") == "1",
+		SourceDiscoveryEnabled:        discovery == "1" || (discovery == "" && environment != "test"),
+		StoryDevelopmentEnabled:       os.Getenv("CREATA_STORY_DEVELOPMENT") == "1",
+		ReaderMetricsSeries:           strings.TrimSpace(os.Getenv("CREATA_METRICS_SERIES")),
+		P0ReleaseMode:                 os.Getenv("CREATA_P0_RELEASE_MODE") == "1",
+		ProtectedIssueStorageVerified: os.Getenv("CREATA_PROTECTED_ISSUE_STORAGE_VERIFIED") == "1",
+		P0DeliveryAdmission:           strings.TrimSpace(os.Getenv("CREATA_P0_DELIVERY_ADMISSION")),
+		GoogleClientID:                os.Getenv("CREATA_GOOGLE_CLIENT_ID"),
+		GoogleClientSecret:            os.Getenv("CREATA_GOOGLE_CLIENT_SECRET"),
+		TelegramClientID:              os.Getenv("CREATA_TELEGRAM_CLIENT_ID"),
+		TelegramClientSecret:          os.Getenv("CREATA_TELEGRAM_CLIENT_SECRET"),
+		BotUsername:                   os.Getenv("CREATA_TELEGRAM_BOT_USERNAME"),
+		ChannelID:                     os.Getenv("CREATA_TELEGRAM_CHANNEL_ID"),
+		TelegramChannelOnly:           os.Getenv("CREATA_TELEGRAM_CHANNEL_ONLY") == "1",
+		TelegramBotUnconfigured:       telegramBotKnown && telegramBotConfigured != "1",
+		MediaDir:                      env("CREATA_MEDIA_DIR", ".runtime/media"),
+		S3Endpoint:                    os.Getenv("CREATA_S3_ENDPOINT"),
+		S3Region:                      env("CREATA_S3_REGION", "us-east-1"),
+		S3Bucket:                      os.Getenv("CREATA_S3_BUCKET"),
+		S3AccessKey:                   os.Getenv("CREATA_S3_ACCESS_KEY"),
+		S3SecretKey:                   os.Getenv("CREATA_S3_SECRET_KEY"),
+		PostizAPIKey:                  os.Getenv("CREATA_POSTIZ_API_KEY"),
+		PostizAPIURL:                  os.Getenv("CREATA_POSTIZ_API_URL"),
+		PostizMode:                    os.Getenv("CREATA_POSTIZ_MODE"),
 	}
 }
 
@@ -94,7 +111,22 @@ type Server struct {
 	readLimiter, writeLimiter, authLimiter, ssrLimiter *burstLimiter
 }
 
+func (c Config) p0Release() bool { return c.P0ReleaseMode || c.Environment == "production" }
+
+func (c Config) p0DeliveryDisabled() bool {
+	return c.p0Release() && !(c.Environment == "test" && c.P0DeliveryAdmission == "fixture")
+}
+
 func (c *Config) Validate() error {
+	if c.P0DeliveryAdmission != "" && c.P0DeliveryAdmission != "disabled" && (c.P0DeliveryAdmission != "fixture" || c.Environment != "test") {
+		return errors.New("Invalid P0 delivery admission")
+	}
+	if c.p0Release() && c.P0DeliveryAdmission == "fixture" && strings.TrimSpace(c.PostizAPIKey) != "" {
+		fixture, e := url.Parse(c.PostizAPIURL)
+		if e != nil || fixture.Scheme != "http" || !isLoopback(fixture.Hostname()) || fixture.User != nil || fixture.RawQuery != "" || fixture.Fragment != "" {
+			return errors.New("P0 Postiz fixture requires a loopback HTTP endpoint")
+		}
+	}
 	if e := validateCookieDomain(c); e != nil {
 		return e
 	}
@@ -189,6 +221,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("Cache-Control", "no-store")
+	// Proof of service ownership for isolated verification readiness. Never
+	// expose a fixture marker in production or non-isolated development.
+	if s.Config.Environment == "test" && s.Config.VerificationInstance != "" && (r.URL.Path == "/health" || r.URL.Path == base+"/auth/me") {
+		w.Header().Set("X-Creata-Verify-Instance", s.Config.VerificationInstance)
+	}
 	if s.Config.Environment == "production" && !strings.HasPrefix(r.URL.Path, base+"/internal/") && r.URL.Path != "/health" && r.Method != http.MethodOptions {
 		if !s.allowRequest(r, time.Now()) {
 			w.Header().Set("Retry-After", "60")
@@ -235,6 +272,7 @@ func (s *Server) routes() {
 	s.handle("GET "+base+"/auth/{provider}/start", s.oauthStart)
 	s.handle("GET "+base+"/auth/{provider}/callback", s.oauthCallback)
 	s.handle("PATCH "+base+"/account", s.account)
+	s.profileMediaRoutes()
 	s.handle("GET "+base+"/account/saved", s.savedList)
 	s.handle("POST "+base+"/account/saved/{kind}/{id}", s.savedMutation)
 	s.handle("DELETE "+base+"/account/saved/{kind}/{id}", s.savedMutation)
@@ -257,8 +295,11 @@ func (s *Server) user(r *http.Request) (Doc, error) {
 	}
 	var uid string
 	e = s.Store.Pool.QueryRow(r.Context(), "SELECT user_id FROM creata_sessions WHERE token_hash=$1 AND expires_at>now()", hash(cookie.Value)).Scan(&uid)
-	if e != nil {
+	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil
+	}
+	if e != nil {
+		return nil, e
 	}
 	return s.Store.Get(r.Context(), "user", uid)
 }
@@ -311,7 +352,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	d := Doc{"user": safeUser(u), "providers": Doc{"google": s.Config.GoogleClientID != "" && s.Config.GoogleClientSecret != "", "telegram": s.Config.TelegramClientID != "" && s.Config.TelegramClientSecret != ""}, "devAuth": s.Config.DevAuth && s.localRequest(r)}
+	d := Doc{"user": safeUser(u), "providers": Doc{"google": s.Config.GoogleClientID != "" && s.Config.GoogleClientSecret != "", "telegram": s.Config.TelegramClientID != "" && s.Config.TelegramClientSecret != ""}, "devAuth": s.Config.DevAuth && s.localRequest(r), "capabilities": Doc{"p0ReleaseMode": s.Config.p0Release(), "personalDigest": !s.Config.p0Release(), "launchUGC": !s.Config.p0Release()}}
 	if c, e := r.Cookie("creata_session"); e == nil && u != nil {
 		d["csrfToken"] = s.csrf(c.Value)
 	}

@@ -196,6 +196,9 @@ func (s *Server) contentRoutes() {
 		if e != nil {
 			return e
 		}
+		if r.PathValue("slug") == "newspaper-01" && !s.originalIssueReadable(object(d["content"])) {
+			return errStatus(404, "Original issue is not admitted")
+		}
 		respond(w, 200, d)
 		return nil
 	})
@@ -346,6 +349,14 @@ func (s *Server) publishSitePage(w http.ResponseWriter, r *http.Request) error {
 			d["status"] = "draft"
 			delete(d, "publishedRevision")
 		} else {
+			if s.Config.p0Release() && str(d["id"]) == "newspaper-01" {
+				if boolean(d["recallRequired"]) {
+					return errStatus(409, "The original static issue was recalled; publish a separately reviewed replacement issue")
+				}
+				if !s.originalIssueReadable(object(d["content"])) {
+					return errStatus(409, "Original issue requires controlled private PDF and media")
+				}
+			}
 			if e = putPagePublication(ctx, t, d); e != nil {
 				return e
 			}
@@ -385,6 +396,9 @@ func (s *Server) ImportContent(ctx context.Context, bundle Doc, assetDir string)
 	for i, v := range pages {
 		page := object(v)
 		validationErrors[i] = validateSiteContent(str(page["slug"]), object(page["content"]))
+		if s.Config.p0Release() && str(page["slug"]) == "newspaper-01" && validationErrors[i] == nil && !controlledOriginalContent(object(page["content"])) {
+			validationErrors[i] = errStatus(400, "Original issue requires controlled PDF and media paths")
+		}
 	}
 
 	return s.Store.Write(ctx, func(t *Tx) error {

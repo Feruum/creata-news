@@ -10,6 +10,729 @@
     }
   ],
   "paths": {
+    "/api/creata/v1/internal/ai/requests/{id}": {
+      "get": {
+        "operationId": "get__internal_ai_requests_id",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReservationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceBearer": []
+          }
+        ]
+      }
+    },
+    "/api/creata/v1/internal/ai/{id}/handoff": {
+      "post": {
+        "operationId": "post__internal_ai_id_handoff",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReservationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "phase": {
+                    "type": "string"
+                  },
+                  "leaseToken": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "phase",
+                  "leaseToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/creata/v1/internal/ai/{id}/unknown": {
+      "post": {
+        "operationId": "post__internal_ai_id_unknown",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReservationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "phase": {
+                    "type": "string"
+                  },
+                  "leaseToken": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "phase",
+                  "leaseToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/creata/v1/internal/ai/{id}/abandon": {
+      "post": {
+        "operationId": "post__internal_ai_id_abandon",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReservationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "phase": {
+                    "type": "string"
+                  },
+                  "leaseToken": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "phase",
+                  "leaseToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/creata/v1/internal/ai/{id}/status": {
+      "get": {
+        "operationId": "get__internal_ai_id_status",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReservationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceBearer": []
+          }
+        ]
+      }
+    },
+    "/api/creata/v1/admin/jobs/{id}/reconcile-ai": {
+      "post": {
+        "operationId": "post__admin_jobs_id_reconcile_ai",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reservationId": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "charged",
+                      "not_charged"
+                    ]
+                  },
+                  "proof": {
+                    "type": "string"
+                  },
+                  "actualCostUsd": {
+                    "type": "number"
+                  },
+                  "inputTokens": {
+                    "type": "integer"
+                  },
+                  "outputTokens": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "reservationId",
+                  "outcome",
+                  "proof"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/creata/v1/admin/digests/{id}/recompose": {
+      "post": {
+        "operationId": "post__admin_digests_id_recompose",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "409": {
+            "description": "Revision or lease conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedEditionRevision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "expectedEditionRevision"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/creata/v1/internal/deliveries/{id}/authorize": {
+      "post": {
+        "operationId": "post__internal_deliveries_id_authorize",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "409": {
+            "description": "Revision or lease conflict"
+          },
+          "503": {
+            "description": "Delivery is not admitted"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "leaseToken": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "leaseToken"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceBearer": []
+          }
+        ]
+      }
+    },
+  "/api/creata/v1/admin/bank/{id}/classification": {
+      "patch": {
+        "summary": "Correct an unpromoted story classification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedUpdatedAt",
+                  "categoryId",
+                  "region"
+                ],
+                "properties": {
+                  "expectedUpdatedAt": {
+                    "type": "string"
+                  },
+                  "categoryId": {
+                    "type": "string"
+                  },
+                  "region": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated story",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Story"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+  "/api/creata/v1/admin/publication-recalls": {
+      "get": {
+        "summary": "List publication recalls (chief editor or administrator)",
+        "responses": {
+          "200": {
+            "description": "Recall tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicationRecallTask"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/creata/v1/admin/publication-recalls/{id}/resolve": {
+      "post": {
+        "summary": "Resolve an external recall using operator evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "outcome",
+                  "proof"
+                ],
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "removed",
+                      "corrected",
+                      "not_sent"
+                    ]
+                  },
+                  "proof": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved recall",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationRecallTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/creata/v1/public/articles": {
       "get": {
         "operationId": "get__public_articles",
@@ -465,6 +1188,63 @@
         ]
       }
     },
+    "/api/creata/v1/public/opportunities/{id}/outbound": {
+      "post": {
+        "operationId": "confirmedOpportunityOutbound",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpportunityAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validated official URL; not an application",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action"
+          },
+          "404": {
+            "description": "Missing opportunity"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "409": {
+            "description": "Verification changed"
+          }
+        }
+      }
+    },
     "/api/creata/v1/public/events": {
       "post": {
         "operationId": "post__public_events",
@@ -519,6 +1299,25 @@
                   },
                   "eventId": {
                     "type": "string"
+                  },
+                  "schemaVersion": {
+                    "type": "integer",
+                    "enum": [1, 2],
+                    "description": "Version 2 validates current published revision and a readable locale."
+                  },
+                  "targetKind": {
+                    "type": "string",
+                    "enum": ["article", "graphic"]
+                  },
+                  "targetVersion": {
+                    "type": "string"
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  },
+                  "context": {
+                    "type": "string",
+                    "enum": ["public_detail"]
                   }
                 },
                 "required": [
@@ -801,9 +1600,304 @@
                   "adminTheme": {
                     "type": "string",
                     "enum": ["light", "dark", "cats"]
+                  },
+                  "interestsOnboarded": {
+                    "type": "boolean",
+                    "description": "The reader has completed or skipped interest setup."
                   }
                 },
                 "additionalProperties": true
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/creata/v1/account/profile-media/{slot}": {
+      "get": {
+        "operationId": "get__account_profile_media_slot",
+        "description": "Read the signed-in user's own profile image only. A supplied version must match the current image. Responses are private and not cached.",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "avatar",
+                "banner"
+              ]
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "description": "Opaque image version from the user's avatarUrl or bannerUrl."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decoded and re-encoded image",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or CSRF denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile media slot or image not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post__account_profile_media_slot",
+        "description": "Upload or replace the signed-in user's own image. JPEG/PNG only; avatar max 2 MiB and 2048 pixels per side; banner max 5 MiB, 4096 pixels per side and 8,388,608 total pixels. Invalid uploads preserve the current image. The image is not editorial media.",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "avatar",
+                "banner"
+              ]
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from the signed-in session."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/jpeg, image/png"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated signed-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid image, dimensions or multipart form",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or CSRF denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile media slot or image not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Image exceeds the slot size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete__account_profile_media_slot",
+        "description": "Remove the signed-in user's own profile image and clear its URL atomically. Removing an already empty slot succeeds.",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "avatar",
+                "banner"
+              ]
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from the signed-in session."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated signed-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or CSRF denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile media slot or image not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -832,6 +1926,7 @@
                         "$ref": "#/components/schemas/Article"
                       }
                     },
+                    "unavailableOpportunities": {"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"enum":["unavailable"]}},"required":["id","status"]}},
                     "opportunities": {
                       "type": "array",
                       "items": {
@@ -929,6 +2024,7 @@
     },
     "/api/creata/v1/account/saved/{kind}/{id}": {
       "post": {
+        "requestBody": {"required":false,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/OpportunityAction"}}}},
         "operationId": "post__account_saved_kind_id",
         "responses": {
           "200": {
@@ -1404,6 +2500,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "clientRequestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$",
+                    "description": "Optional actor-scoped idempotency key for prepared draft creation. Reuse with identical content to retry."
+                  },
                   "actionGuide": {
                     "oneOf": [
                       {
@@ -1482,6 +2583,10 @@
                 "properties": {
                   "expectedRevision": {
                     "type": "integer"
+                  },
+                  "autosave": {
+                    "type": "boolean",
+                    "description": "When true, saves an eligible draft revision without changing its editorial status. Rejected with 409 for active AI work, approved, scheduled, published, or withdrawn revisions. Omitted or false retains the explicit manual-save behavior."
                   },
                   "actionGuide": {
                     "oneOf": [
@@ -1861,6 +2966,8 @@
                 "type": "object",
                 "additionalProperties": true,
                 "properties": {
+                  "expectedUpdatedAt": {"type":"string"},
+                  "verify": {"type":"object","properties":{"evidenceUrl":{"type":"string"},"deadlineTimezone":{"type":"string"}},"required":["evidenceUrl","deadlineTimezone"]},
                   "photo": {
                     "type": "string"
                   },
@@ -1921,6 +3028,8 @@
                 "type": "object",
                 "additionalProperties": true,
                 "properties": {
+                  "expectedUpdatedAt": {"type":"string"},
+                  "verify": {"type":"object","properties":{"evidenceUrl":{"type":"string"},"deadlineTimezone":{"type":"string"}},"required":["evidenceUrl","deadlineTimezone"]},
                   "photo": {
                     "type": "string"
                   },
@@ -2114,6 +3223,36 @@
             "sessionCookie": []
           }
         ]
+      }
+    },
+    "/api/creata/v1/admin/source-discovery": {
+      "get": {
+        "operationId": "get__admin_source_discovery",
+        "summary": "Get pending publisher feeds and the autonomous search schedule",
+        "security": [{"sessionCookie": []}],
+        "responses": {
+          "200": {"description":"Pending candidates","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SourceDiscovery"}}}},
+          "401": {"description":"Sign in required"},
+          "403": {"description":"Administrator required"}
+        }
+      }
+    },
+    "/api/creata/v1/admin/source-discovery/{id}/{decision}": {
+      "post": {
+        "operationId": "post__admin_source_discovery_decision",
+        "summary": "Connect or dismiss a discovered RSS publisher",
+        "parameters": [
+          {"name":"id","in":"path","required":true,"schema":{"type":"string"}},
+          {"name":"decision","in":"path","required":true,"schema":{"type":"string","enum":["accept","dismiss"]}}
+        ],
+        "security": [{"sessionCookie": []}],
+        "responses": {
+          "200": {"description":"Candidate decision","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SourceCandidate"}}}},
+          "401": {"description":"Sign in required"},
+          "403": {"description":"Administrator and CSRF token required"},
+          "404": {"description":"Candidate not found"},
+          "409": {"description":"A conflicting decision has already been made"}
+        }
       }
     },
     "/api/creata/v1/admin/sources": {
@@ -2345,6 +3484,8 @@
                   "note": {
                     "type": "string"
                   },
+                  "recallKind": {"type":"string","enum":["ordinary","mandatory"]},
+                  "correctionKind": {"type":"string","enum":["ordinary","substantial"]},
                   "postizTargets": {
                     "type": "array",
                     "description": "Publication targets. When a scheduled article is rescheduled or published immediately, omission preserves its existing targets; an explicit array replaces them.",
@@ -2718,7 +3859,7 @@
                     },
                     "channelDeliveryStatus": {
                       "type": "string",
-                      "enum": ["available", "channel_missing", "bot_missing"]
+                      "enum": ["available", "channel_missing", "bot_missing", "disabled"]
                     }
                   },
                   "required": [
@@ -2852,7 +3993,9 @@
                     },
                     "aiCostUsd": {
                       "type": "number"
-                    }
+                    },
+                    "readerMetricsV2": {"$ref": "#/components/schemas/ReaderMetricsV2"},
+                    "editorialMetricsV2": {"$ref": "#/components/schemas/EditorialMetricsV2"}
                   },
                   "required": [
                     "published",
@@ -3396,6 +4539,7 @@
             "description": "Revision or lease conflict"
           }
         },
+        "requestBody": {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedEditionRevision":{"type":"integer","description":"Required in P0; must match the reviewed edition."}}}}}},
         "parameters": [
           {
             "name": "id",
@@ -3447,6 +4591,7 @@
             "description": "Revision or lease conflict"
           }
         },
+        "requestBody": {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedEditionRevision":{"type":"integer","description":"Required in P0; must match the reviewed edition."}}}}}},
         "parameters": [
           {
             "name": "id",
@@ -3563,6 +4708,10 @@
                 "properties": {
                   "workerId": {
                     "type": "string"
+                  },
+                  "sourceDiscovery": {
+                    "type": "boolean",
+                    "description": "Worker supports publisher source discovery jobs"
                   },
                   "kinds": {
                     "type": "array",
@@ -3824,6 +4973,8 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "handoffRequired":{"type":"boolean"},
+                    "outcome":{"type":"string"},
                     "reservationId": {
                       "type": "string"
                     }
@@ -3862,6 +5013,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "jobId": {"type":"string"},
+                  "phase": {"type":"string"},
+                  "model": {"type":"string"},
+                  "leaseToken": {"type":"string"},
                   "requestId": {
                     "type": "string"
                   },
@@ -4375,7 +5530,25 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "properties": {
+                  "leaseToken": {
+                    "type": "string"
+                  },
+                  "messageId": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "leaseToken",
+                  "messageId"
+                ]
               }
             }
           }
@@ -4437,7 +5610,31 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "properties": {
+                  "leaseToken": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "unknown": {
+                    "type": "boolean"
+                  },
+                  "retryAfterSeconds": {
+                    "type": "integer"
+                  },
+                  "failureKind": {
+                    "type": "string",
+                    "enum": [
+                      "rate_limited",
+                      "definitive_rejection",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "leaseToken"
+                ]
               }
             }
           }
@@ -4685,9 +5882,6 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "action"
-                ],
                 "properties": {
                   "action": {
                     "type": "string",
@@ -4697,9 +5891,22 @@
                     ]
                   },
                   "messageId": {
-                    "type": "integer"
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "proof": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": [
+                  "action"
+                ]
               }
             }
           }
@@ -4761,6 +5968,80 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/creata/v1/admin/bank/submissions": {
+      "get": {
+        "operationId": "listBankSubmissions",
+        "description": "Newest 20 manually submitted collection receipts for the current editorial actor; no internal job data.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own recent submissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankSubmissions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Editorial submission denied"
+          }
+        }
+      }
+    },
+    "/api/creata/v1/admin/bank/submissions/{id}/retry": {
+      "post": {
+        "operationId": "retryBankSubmission",
+        "description": "Requeue a stopped manual collection belonging to the current editorial actor, preserving existing checkpoints.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection requeued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankSubmission"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Editorial submission denied"
+          },
+          "404": {
+            "description": "Submission not found"
+          },
+          "409": {
+            "description": "Submission is not stopped or a collection for this link is already active"
           }
         }
       }
@@ -7094,6 +8375,272 @@
   },
   "components": {
     "schemas": {
+      "AIReservationState": {"type": "object", "properties": {"jobId":{"type":"string"},"phase":{"type":"string"},"model":{"type":"string"},"estimatedCostUsd":{"type":"number"},"reservationId": {"type": "string"}, "outcome": {"type": "string"}, "authorized": {"type": "boolean"}, "committed": {"type": "boolean"}, "resolvedAt": {"type": "string"}, "costUsd": {"type": "number"}, "inputTokens": {"type": "integer"}, "outputTokens": {"type": "integer"}}, "required": ["reservationId", "outcome", "authorized", "committed"]},
+      "EditorialMetricsV2": {"type": "object", "properties": {"period": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "timezone": {"type": "string"}, "start": {"type": "string"}, "endExclusive": {"type": "string"}}, "required": ["from", "to", "timezone", "start", "endExclusive"]}, "counts": {"type": "object", "properties": {"discovered": {"type": "integer"}, "storiesSelected": {"type": "integer"}, "approved": {"type": "integer"}, "published": {"type": "integer"}, "rejected": {"type": "integer"}}, "required": ["discovered", "storiesSelected", "approved", "published", "rejected"]}, "stageDurations": {"type": "array", "items": {"type": "object", "properties": {"stage": {"type": "string"}, "completedVisits": {"type": "integer"}, "unknownVisits": {"type": "integer"}, "medianSeconds": {"oneOf": [{"type": "number"}, {"type": "null"}]}, "averageSeconds": {"oneOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["stage", "completedVisits", "unknownVisits", "medianSeconds", "averageSeconds"]}}, "queue": {"type": "object", "properties": {"queuedJobs": {"type": "integer"}, "oldestAgeSeconds": {"oneOf": [{"type": "number"}, {"type": "null"}]}, "telegramUnknown": {"type": "integer"}, "postizUncertain": {"type": "integer"}}, "required": ["queuedJobs", "oldestAgeSeconds", "telegramUnknown", "postizUncertain"]}, "deliveries": {"type": "object", "properties": {"basis": {"type": "string"}, "telegram": {"type": "object", "additionalProperties": {"type": "integer"}}, "postiz": {"type": "object", "additionalProperties": {"type": "integer"}}}, "required": ["basis", "telegram", "postiz"]}, "ai": {"type": "object", "properties": {"attributedCostUsd": {"type": "number"}, "legacyUnattributedCostUsd": {"type": "number"}, "unresolvedReservedUsd": {"type": "number"}, "notStartedReservedUsd": {"type": "number"}, "attribution": {"type": "array", "items": {"type": "object", "properties": {"jobId": {"type": "string"}, "model": {"type": "string"}, "phase": {"type": "string"}, "costUsd": {"type": "number"}, "inputTokens": {"type": "integer"}, "outputTokens": {"type": "integer"}, "reservations": {"type": "integer"}}, "required": ["jobId", "model", "phase", "costUsd", "inputTokens", "outputTokens", "reservations"]}}, "attributionTruncated": {"type": "boolean"}, "succeeded": {"type": "integer"}, "failed": {"type": "integer"}, "operationalFailureShare": {"oneOf": [{"type": "number"}, {"type": "null"}]}, "errorsByClass": {"type": "object", "additionalProperties": {"type": "integer"}}, "legacyTerminalWithoutTime": {"type": "integer"}}, "required": ["attributedCostUsd", "legacyUnattributedCostUsd", "unresolvedReservedUsd", "notStartedReservedUsd", "attribution", "attributionTruncated", "succeeded", "failed", "operationalFailureShare", "errorsByClass", "legacyTerminalWithoutTime"]}}, "required": ["period", "counts", "stageDurations", "queue", "deliveries", "ai"]},
+      "PublicationRecallTask": {"type": "object", "required": ["id", "provider", "deliveryId", "articleId", "revision", "reason", "status", "createdAt"], "properties": {"id": {"type": "string"}, "provider": {"type": "string", "enum": ["postiz", "telegram"]}, "deliveryId": {"type": "string"}, "articleId": {"type": "string"}, "revision": {"type": "integer"}, "reason": {"type": "string"}, "status": {"type": "string", "enum": ["pending", "resolved"]}, "createdAt": {"type": "string"}, "outcome": {"type": "string", "enum": ["removed", "corrected", "not_sent"]}, "proof": {"type": "string"}, "resolvedBy": {"type": "string"}, "resolvedAt": {"type": "string"}}},
+      "OpportunityAction": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "verificationId": {
+            "type": "string"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale"
+          },
+          "context": {
+            "enum": [
+              "catalog",
+              "related",
+              "saved"
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "verificationId",
+          "locale",
+          "context"
+        ]
+      },
+      "ReaderMetricsWeek": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string"
+          },
+          "weekEndExclusive": {
+            "type": "string"
+          },
+          "readerStatus": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "not_measured"
+            ]
+          },
+          "actionStatus": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "not_measured"
+            ]
+          },
+          "anonymousViewsStatus": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "not_measured"
+            ]
+          },
+          "anonymousOutboundsStatus": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "not_measured"
+            ]
+          },
+          "uniqueReaders": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "wrrAuth": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "wauAction": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "pairs": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "anonymousViews": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "anonymousOutbounds": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "wrrRate": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "actionsByKindAndLocale": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "locale": {
+                      "$ref": "#/components/schemas/Locale"
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "locale",
+                    "count"
+                  ]
+                }
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "weekStart",
+          "weekEndExclusive",
+          "readerStatus",
+          "actionStatus",
+          "anonymousViewsStatus",
+          "anonymousOutboundsStatus",
+          "uniqueReaders",
+          "wrrAuth",
+          "wauAction",
+          "pairs",
+          "anonymousViews",
+          "anonymousOutbounds",
+          "wrrRate",
+          "actionsByKindAndLocale"
+        ]
+      },
+      "ReaderMetricsV2": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "enum": [
+              2
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "series": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "seriesType": {
+            "enum": [
+              "invite",
+              "public"
+            ]
+          },
+          "scopeLabel": {
+            "type": "string"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderMetricsWeek"
+            }
+          },
+          "guest": {
+            "type": "object",
+            "properties": {
+              "wrrBrowser": {
+                "enum": [
+                  null
+                ]
+              },
+              "wrrStatus": {
+                "enum": [
+                  "not_measured"
+                ]
+              }
+            },
+            "required": [
+              "wrrBrowser",
+              "wrrStatus"
+            ]
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "timezone",
+          "series",
+          "weeks",
+          "guest"
+        ]
+      },
       "Locale": {
         "type": "string",
         "enum": [
@@ -7782,6 +9329,11 @@
           "categoryId": {
             "type": "string"
           },
+          "verificationId": {"type":"string"},
+          "verifiedAt": {"type":"string"},
+          "deadlineTimezone": {"type":"string"},
+          "verification": {"type":"object","properties":{"id":{"type":"string"},"checkedAt":{"type":"string"},"checkedBy":{"type":"string"},"evidenceUrl":{"type":"string"},"deadlineTimezone":{"type":"string"},"sourceTimestamp":{"type":"string"}},"required":["id","checkedAt","evidenceUrl","deadlineTimezone","sourceTimestamp"]},
+          "updatedAt": {"type":"string"},
           "photo": {
             "type": "string",
             "description": "Optional photo URL: site-relative starting with / or absolute HTTP(S). Existing credit/rights metadata is preserved by partial edits."
@@ -7843,6 +9395,14 @@
           "email": {
             "type": "string"
           },
+          "avatarUrl": {
+            "type": "string",
+            "description": "Versioned relative URL to the signed-in user's private avatar."
+          },
+          "bannerUrl": {
+            "type": "string",
+            "description": "Versioned relative URL to the signed-in user's private cover image."
+          },
           "locale": {
             "type": "string",
             "enum": [
@@ -7864,6 +9424,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "interestsOnboarded": {
+            "type": "boolean",
+            "description": "Completed or skipped interest setup; absent for legacy accounts."
           },
           "frequency": {
             "type": "string",
@@ -7904,6 +9468,41 @@
           "telegramLinked"
         ]
       },
+      "SourceCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string"},
+          "name": {"type":"string"},
+          "publisherUrl": {"type":"string","format":"uri"},
+          "feedUrl": {"type":"string","format":"uri"},
+          "locale": {"$ref":"#/components/schemas/Locale"},
+          "format": {"type":"string","enum":["rss","atom"]},
+          "sampleTitle": {"type":"string"},
+          "status": {"type":"string","enum":["pending","accepted","dismissed"]},
+          "checkedAt": {"type":"string","format":"date-time"},
+          "sourceId": {"type":"string"},
+          "decidedAt": {"type":"string","format":"date-time"}
+        },
+        "required": ["id","name","publisherUrl","feedUrl","locale","format","sampleTitle","status","checkedAt"]
+      },
+      "SourceDiscovery": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type":"boolean"},
+          "items": {"type":"array","items":{"$ref":"#/components/schemas/SourceCandidate"}},
+          "nextRunAt": {"type":"string","format":"date-time"},
+          "lastRun": {
+            "type":"object",
+            "properties": {
+              "status": {"type":"string","enum":["queued","running","succeeded","failed","cancelled","not_configured"]},
+              "updatedAt": {"type":"string","format":"date-time"},
+              "added": {"type":"integer"}
+            },
+            "required": ["status","updatedAt"]
+          }
+        },
+        "required": ["enabled","items"]
+      },
       "Source": {
         "type": "object",
         "properties": {
@@ -7938,6 +9537,8 @@
               "type": "string"
             }
           },
+          "region": {"type":"string","maxLength":100},
+          "trust": {"type":"string","enum":["unreviewed","trusted","restricted"],"default":"unreviewed"},
           "intervalMinutes": {
             "type": "integer"
           },
@@ -7965,9 +9566,96 @@
           "active"
         ]
       },
+      "BankSubmission": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "createdAt",
+          "updatedAt",
+          "state",
+          "canRetry"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "failed",
+              "not_configured",
+              "cancelled",
+              "classifying",
+              "selection_failed",
+              "ready",
+              "drafting",
+              "draft_failed",
+              "article",
+              "restricted",
+              "no_result",
+              "multiple"
+            ]
+          },
+          "canRetry": {
+            "type": "boolean"
+          },
+          "storyId": {
+            "type": "string"
+          },
+          "articleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "article",
+              "graphic"
+            ]
+          }
+        }
+      },
+      "BankSubmissions": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/BankSubmission"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
       "Story": {
         "type": "object",
         "properties": {
+          "updatedAt": {"type":"string"},
+          "articleId": {"type":"string"},
+          "mergedInto": {"type":"string"},
+          "linkedArticleIds": {"type":"array","items":{"type":"string"}},
+          "classificationSource": {"type":"string","enum":["manual","auto"]},
           "id": {
             "type": "string"
           },
@@ -8092,6 +9780,10 @@
       "Job": {
         "type": "object",
         "properties": {
+          "errorClass":{"type":"string"},
+          "finishedAt":{"type":"string"},
+          "requiresAIReconciliation":{"type":"boolean"},
+          "aiReservationId":{"type":"string"},
           "id": {
             "type": "string"
           },
@@ -8100,6 +9792,7 @@
             "enum": [
               "check",
               "collect",
+              "discover_sources",
               "classify",
               "draft",
               "rework"
@@ -8252,6 +9945,15 @@
       "Digest": {
         "type": "object",
         "properties": {
+          "editionRevision": {"type": "integer"},
+          "windowStart": {"type": "string"},
+          "windowEndExclusive": {"type": "string"},
+          "editorTimezone": {"type": "string"},
+          "approvedBy": {"type": "string"},
+          "sentBy": {"type": "string"},
+          "recallRequired": {"type": "boolean"},
+          "cancelReason": {"type": "string"},
+          "cancelledAt": {"type": "string"},
           "id": {
             "type": "string"
           },
@@ -8328,6 +10030,12 @@
       "Delivery": {
         "type": "object",
         "properties": {
+          "editionRevision": {"type": "integer"},
+          "authorizeRequired": {"type": "boolean"},
+          "handoffAuthorizedAt": {"type": "string"},
+          "status": {"type": "string"},
+          "cancelReason": {"type": "string"},
+          "cancelledAt": {"type": "string"},
           "id": {
             "type": "string"
           },
@@ -8400,7 +10108,8 @@
           },
           "devAuth": {
             "type": "boolean"
-          }
+          },
+          "capabilities": {"type":"object","properties":{"p0ReleaseMode":{"type":"boolean"},"personalDigest":{"type":"boolean"},"launchUGC":{"type":"boolean"}},"required":["p0ReleaseMode"]}
         },
         "required": [
           "user",
@@ -10094,6 +11803,7 @@
       "SitePage": {
         "type": "object",
         "properties": {
+          "recallRequired":{"type":"boolean"},
           "id": {
             "type": "string"
           },

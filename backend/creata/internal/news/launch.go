@@ -155,7 +155,7 @@ func (s *Server) launchesPublic(w http.ResponseWriter, r *http.Request) error {
 		if !strings.Contains(strings.ToLower(text), strings.ToLower(q.Get("q"))) {
 			continue
 		}
-		items = append(items, d)
+		items = append(items, s.publicLaunchProjection(d))
 	}
 	if e = s.launchStats(r.Context(), items); e != nil {
 		return e
@@ -172,6 +172,7 @@ func (s *Server) launchPublic(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, d := range items {
 		if str(d["slug"]) == r.PathValue("slug") && str(d["status"]) == "published" {
+			d = s.publicLaunchProjection(d)
 			if e = s.launchStats(r.Context(), []Doc{d}); e != nil {
 				return e
 			}
@@ -180,4 +181,14 @@ func (s *Server) launchPublic(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return errStatus(404, "Startup not found")
+}
+
+func (s *Server) publicLaunchProjection(d Doc) Doc {
+	if !s.Config.p0Release() {
+		return d
+	}
+	out := clone(d)
+	delete(out, "photo")
+	delete(out, "logoUrl")
+	return out
 }
