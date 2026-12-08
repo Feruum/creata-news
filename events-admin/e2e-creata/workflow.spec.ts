@@ -124,7 +124,11 @@ test('editor creates, edits, approves and publishes the same revision through th
   await expect(page.locator('.page-actions .badge')).toHaveText('Запланировано')
   const scheduled = await (await page.request.get(`/api/creata/v1/admin/articles/${articleId}`)).json()
   await page.goto('/today')
-  await expect(page.locator('.kanban-column')).toHaveCount(9)
+  // Today's default scope keeps only populated current-work columns.
+  const accessible = await (await page.request.get('/api/creata/v1/admin/articles')).json()
+  const currentStatuses = new Set((accessible.items as Array<{status:string}>).filter(a=>a.status!=='published').map(a=>a.status))
+  await expect(page.locator('.kanban-column')).toHaveCount(currentStatuses.size)
+  await expect(page.locator('.kanban-column[data-status=published]')).toHaveCount(0)
   const scheduledCard = page.locator('.kanban-column[data-status=scheduled] .story-card').filter({hasText:marker})
   await expect(scheduledCard.locator('time')).toHaveAttribute('datetime',scheduled.scheduledAt)
   await page.getByLabel('Статус',{exact:true}).selectOption('scheduled')

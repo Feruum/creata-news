@@ -41,6 +41,7 @@ export function NewsGlobe({stories, locale, initialRegion}: {
 function GlobeExplorer({groups, first, locale}: {groups: RegionGroup[]; first: RegionGroup; locale: Locale}) {
   const text = regionalCopy[locale]
   const panelId = useId()
+  const regionPickerId = useId()
   const gradientId = useId()
   const keyboardHintId = useId()
   const [region, setRegion] = useState(first.key)
@@ -272,6 +273,15 @@ function GlobeExplorer({groups, first, locale}: {groups: RegionGroup[]; first: R
           <div><strong>{groups.length}</strong><span>{text.regions}</span></div>
           <div><strong>{total}</strong><span>{text.stories}</span></div>
           <p><MoveHorizontal size={17} aria-hidden='true'/>{text.drag}</p>
+        </div>
+        <div className={styles.regionPicker}>
+          <label htmlFor={regionPickerId}>{text.open}</label>
+          <select id={regionPickerId} value={current.key} aria-controls={panelId} onChange={event=>{
+            const group=groups.find(item=>item.key===event.target.value)
+            if(group)pickRegion(group,false)
+          }}>
+            {groups.map(group=><option key={group.key} value={group.key}>{regionLabel(group.key,locale)}</option>)}
+          </select>
         </div>
       </div>
       <aside className={styles.selection} id={panelId} aria-label={text.archive}>

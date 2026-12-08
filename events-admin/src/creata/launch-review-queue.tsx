@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { LaunchSubmission, LaunchSubmissionReview, List, Locale } from '@creata/contracts'
 import { useAdmin, useCategories } from './hooks'
@@ -8,6 +8,11 @@ import { Button, ErrorPanel, ExternalLink, Field, Loading, LocaleTabs, Modal } f
 
 const queuePath = '/admin/launch-submissions'
 const queueKey = ['launch-submissions']
+const feedbackRequired = {
+  ru: 'Чтобы вернуть заявку на доработку, укажите комментарий для основателя.',
+  kk: 'Өтінімді түзетуге қайтару үшін құрылтайшыға пікір жазыңыз.',
+  en: 'To request changes, add feedback for the founder.',
+} as const
 
 function ReviewSubmission({ item, onClose }: { item: LaunchSubmission; onClose: () => void }) {
   const { api, t, toast, locale } = useAdmin()
@@ -18,6 +23,7 @@ function ReviewSubmission({ item, onClose }: { item: LaunchSubmission; onClose: 
   const [language, setLanguage] = useState<Locale>(() =>
     item.description[locale].trim() ? locale : locales.find(lang => item.description[lang].trim()) ?? locale)
   const [note, setNote] = useState('')
+  const feedbackHintId = useId()
   const mutation = useMutation({
     mutationFn: (action: LaunchSubmissionReview['action']) => api<LaunchSubmission>(
       `${queuePath}/${encodeURIComponent(item.id)}/review`,
@@ -31,30 +37,33 @@ function ReviewSubmission({ item, onClose }: { item: LaunchSubmission; onClose: 
     },
   })
 
-  return <Modal title={item.name} onClose={onClose} wide disablePointerDismissal>
-    <div className="form-stack">
-      <LocaleTabs value={language} onChange={setLanguage} />
-      <dl className="form-stack">
-        <div><dt><strong>{t('launchTagline')}</strong></dt><dd className="whitespace-pre-wrap break-words">{item.tagline[language] || '—'}</dd></div>
-        <div><dt><strong>{t('description')}</strong></dt><dd className="whitespace-pre-wrap break-words">{item.description[language] || '—'}</dd></div>
-        <div><dt><strong>{t('launchTeam')}</strong></dt><dd className="whitespace-pre-wrap break-words">{item.team[language] || '—'}</dd></div>
-        <div className="form-grid">
-          <div><dt><strong>{t('launchDate')}</strong></dt><dd>{formatDate(`${item.launchDate}T12:00:00Z`, locale)}</dd></div>
-          {item.country && <div><dt><strong>{t('country')}</strong></dt><dd>{item.country}</dd></div>}
-          {category && <div><dt><strong>{t('topic')}</strong></dt><dd>{localized(category.name, locale)}</dd></div>}
+  return <Modal title={item.name} onClose={onClose} wide disablePointerDismissal fixedActions closeDisabled={mutation.isPending}>
+    <div className="modal-form">
+      <div className="modal-fields form-stack">
+        <LocaleTabs value={language} onChange={setLanguage} />
+        <dl className="form-stack">
+          <div><dt><strong>{t('launchTagline')}</strong></dt><dd className="whitespace-pre-wrap break-words">{item.tagline[language] || '—'}</dd></div>
+          <div><dt><strong>{t('description')}</strong></dt><dd className="whitespace-pre-wrap break-words">{item.description[language] || '—'}</dd></div>
+          <div><dt><strong>{t('launchTeam')}</strong></dt><dd className="whitespace-pre-wrap break-words">{item.team[language] || '—'}</dd></div>
+          <div className="form-grid">
+            <div><dt><strong>{t('launchDate')}</strong></dt><dd>{formatDate(`${item.launchDate}T12:00:00Z`, locale)}</dd></div>
+            {item.country && <div><dt><strong>{t('country')}</strong></dt><dd>{item.country}</dd></div>}
+            {category && <div><dt><strong>{t('topic')}</strong></dt><dd>{localized(category.name, locale)}</dd></div>}
+          </div>
+        </dl>
+        {uploadedPhoto&&<figure className="grid gap-2"><figcaption><strong>{t('launchPhoto')}</strong></figcaption><img src={item.photo} alt={t('launchPhoto')} className="w-full max-h-64 object-contain rounded-md border" referrerPolicy="no-referrer"/></figure>}
+        <div className="form-actions">
+          <ExternalLink href={item.url}>{t('launchWebsite')}</ExternalLink>
+          {item.photo && !uploadedPhoto && <ExternalLink href={item.photo}>{t('launchPhoto')}</ExternalLink>}
         </div>
-      </dl>
-      {uploadedPhoto&&<figure className="grid gap-2"><figcaption><strong>{t('launchPhoto')}</strong></figcaption><img src={item.photo} alt={t('launchPhoto')} className="w-full max-h-64 object-contain rounded-md border" referrerPolicy="no-referrer"/></figure>}
-      <div className="form-actions">
-        <ExternalLink href={item.url}>{t('launchWebsite')}</ExternalLink>
-        {item.photo && !uploadedPhoto && <ExternalLink href={item.photo}>{t('launchPhoto')}</ExternalLink>}
+        <Field label={t('launchReviewNote')}>
+          <textarea rows={3} maxLength={2000} value={note} disabled={mutation.isPending} aria-describedby={!note.trim() ? feedbackHintId : undefined} onChange={event => setNote(event.target.value)} />
+        </Field>
       </div>
-      <Field label={t('launchReviewNote')}>
-        <textarea rows={3} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} />
-      </Field>
-      {mutation.error && <ErrorPanel error={mutation.error} retry={() => { onClose(); void client.invalidateQueries({ queryKey: queueKey }) }} />}
       <div className="form-actions">
-        <Button type="button" variant="secondary" disabled={!note.trim() || mutation.isPending} onClick={() => mutation.mutate('request_changes')}>
+        {mutation.error && <ErrorPanel error={mutation.error} retry={() => { onClose(); void client.invalidateQueries({ queryKey: queueKey }) }} />}
+        {!note.trim() && <p id={feedbackHintId} className="modal-action-hint">{feedbackRequired[locale]}</p>}
+        <Button type="button" variant="secondary" aria-describedby={!note.trim() ? feedbackHintId : undefined} disabled={!note.trim() || mutation.isPending} onClick={() => mutation.mutate('request_changes')}>
           {t('launchReviewReturn')}
         </Button>
         <Button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate('publish')}>

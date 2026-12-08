@@ -4,6 +4,8 @@
   --creata-page:#FBFAF7;--creata-panel:#FFFFFF;--creata-text:#0E0E10;
   --creata-muted:#64646D;--creata-border:#DDDDE5;--creata-accent:#4B44F0;
   --creata-on-accent:#FFFFFF;--creata-soft:#ECEBFF;--creata-surface:#F2F1F7;
+  --creata-success:#2B6D4D;--creata-error:#B4233C;--creata-warning:#805713;
+  --creata-on-error:#FFFFFF;
   --creata-radius:8px;--creata-focus:0 0 0 3px #4b44f033;
   --creata-logo-ink:#18171B;--creata-logo-news:var(--creata-accent);
 }
@@ -11,6 +13,8 @@
   --creata-page:#111114;--creata-panel:#19191E;--creata-text:#F2F1F5;
   --creata-muted:#AAA9B5;--creata-border:#34343F;--creata-accent:#9B95FF;
   --creata-on-accent:#151321;--creata-soft:#2B284A;--creata-surface:#222229;
+  --creata-success:#7FD3A2;--creata-error:#FF9CAA;--creata-warning:#E9BC73;
+  --creata-on-error:#29151C;
   --creata-focus:0 0 0 3px #9b95ff44;
   --creata-logo-ink:#F2F1F5;--creata-logo-news:var(--creata-accent);
 }

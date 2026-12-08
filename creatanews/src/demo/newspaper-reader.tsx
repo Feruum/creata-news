@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react'
 import type {Locale,NewspaperPublication,OriginalIssueContent} from '@creata/contracts'
 import {PublishedNewspaper} from '@/features/newspaper/published-issue'
 import {OriginalNewspaperView} from '@/features/newspaper/original-view'
+import {originalPdfMetadataUrl} from '@/features/newspaper/original-pdf-size'
 import {StateMessage} from '@/components/state-message'
 import {copy} from '@/lib/i18n'
 import {useDemoPipelineState} from './use-pipeline'
@@ -18,5 +19,5 @@ export function DemoNewspaperReader({locale,slug,preview=false,previewId}:{local
   if(page)issue={...page.content as OriginalIssueContent,id:page.id,format:'original',revision:page.revision,publishedRevision:page.publishedRevision||page.revision,entries:[]}
  }else if(!previewId)issue=Object.values(state.newspaperPublications).find(issue=>issue.slug===slug)
  if(!issue)return <StateMessage locale={locale} title={copy[locale].notFound}/>
- return <>{(preview||previewId)&&<div className='preview-banner'>{copy[locale].previewNote}</div>}{issue.format==='original'?<OriginalNewspaperView locale={locale} issue={issue}/>:<PublishedNewspaper locale={locale} issue={issue}/>}</>
+ return <>{(preview||previewId)&&<div className='preview-banner'>{copy[locale].previewNote}</div>}{issue.format==='original'?<OriginalNewspaperView locale={locale} issue={issue} pdfMetadataUrl={preview||previewId?undefined:originalPdfMetadataUrl(issue.pdf,{demo:true})}/>:<PublishedNewspaper locale={locale} issue={issue}/>}</>
 }

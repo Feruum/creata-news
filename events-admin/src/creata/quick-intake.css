@@ -12,9 +12,10 @@
 .quick-intake-receipt-source svg { flex-shrink: 0; }
 .quick-intake-status { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
 .quick-intake-status > span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
-.quick-intake-receipt[data-state='ready'] .quick-intake-status > span, .quick-intake-receipt[data-state='article'] .quick-intake-status > span { background: #317252; }
+.quick-intake-receipt[data-state='ready'] .quick-intake-status > span, .quick-intake-receipt[data-state='article'] .quick-intake-status > span { background: var(--creata-success); }
 .quick-intake-receipt:is([data-state='queued'], [data-state='running'], [data-state='classifying'], [data-state='drafting']) .quick-intake-status > span { background: var(--accent); }
-.quick-intake-receipt:is([data-state='failed'], [data-state='not_configured'], [data-state='selection_failed'], [data-state='draft_failed']) .quick-intake-status > span { background: #b4233c; }
+.quick-intake-receipt:is([data-state='failed'], [data-state='selection_failed'], [data-state='draft_failed']) .quick-intake-status > span { background: var(--creata-error); }
+.quick-intake-receipt[data-state='not_configured'] .quick-intake-status > span { background: var(--creata-warning); }
 .quick-intake-prepared-text { min-height: 180px; }
 .quick-intake-receipt-state small { font-size: 12px; line-height: 1.4; color: var(--muted); }
 .quick-intake-receipt-action { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

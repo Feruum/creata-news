@@ -5,7 +5,7 @@
   container-type: inline-size;
 }
 .visual-article-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; }
-.visual-article-field-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font: 550 11px/1.45 var(--creata-font); letter-spacing: .01em; }
+.visual-article-field-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font: 550 12px/1.45 var(--creata-font); letter-spacing: .01em; }
 .visual-article-field-label svg { opacity: .75; flex: none; }
 .visual-article-canvas textarea.visual-article-textarea {
   display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 2.35em;
@@ -43,7 +43,7 @@
 .visual-body-toolbar > .visual-article-field-label { font-weight: 600; }
 .visual-body-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .visual-mode-switch { display: inline-flex; flex-wrap: wrap; gap: 2px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; }
-.visual-mode-switch button { border: 0; border-radius: 3px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 7px; font-size: 11px; font-weight: 550; background: transparent; color: var(--muted); }
+.visual-mode-switch button { border: 0; border-radius: 3px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 7px; font-size: 12px; font-weight: 550; background: transparent; color: var(--muted); }
 .visual-mode-switch button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .visual-body-content { display: grid; gap: 12px; min-width: 0; }
 .visual-body-block { min-width: 0; }
@@ -61,7 +61,7 @@
 .visual-article-optional > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding-block: 6px; }
 .visual-article-optional .visual-article-summary { border: 0; padding: 6px 0 0; }
 .visual-body .editor-body { min-height: 280px; }
-.visual-body > .field .article-body-field-head label { font-size: 11px; color: var(--muted); }
+.visual-body > .field .article-body-field-head label { font-size: 12px; color: var(--muted); }
 .visual-article-inline-photos { display: grid; gap: 16px; min-width: 0; }
 .visual-article-inline-photos .article-photo { margin: 0; min-width: 0; }
 .visual-article-inline-photos img { max-width: 100%; width: 100%; max-height: 330px; object-fit: contain; border-radius: 5px; background: var(--surface); }
@@ -78,17 +78,23 @@
 .visual-media-image .visual-cover-empty { height: 100%; min-height: 0; padding: 8px; }
 .visual-media-description { display: grid; gap: 3px; padding: 2px 3px 5px; font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .visual-media-description > strong { color: var(--text); font-size: 13px; line-height: 1.35; }
-.visual-media-description .visual-media-review { color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 4px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.visual-media-description .visual-media-review { color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 4px 7px; border-radius: 4px; font-size: 12px; font-weight: 600; }
 .visual-media-more { display: flex; margin: 16px auto 0; }
 @media (hover:hover) and (pointer:fine) {
   .visual-article-canvas textarea.visual-article-textarea:not(:disabled):hover:not(:focus) { border-color: var(--border); background: var(--surface); }
 }
 @media (max-width: 760px) {
   .visual-article-canvas { padding: 12px 12px 20px; gap: 17px; }
-  .visual-cover-actions .button,.visual-body-actions .button,.visual-mode-switch button{min-height:40px;}
+  .visual-cover-actions .button,.visual-body-actions .button,.visual-mode-switch button{min-height:44px;}
   .visual-body-actions { width: 100%; }
-  .visual-body-more summary,.visual-body-photo .button { min-height: 40px; }
+  .visual-body-more summary,.visual-body-photo .button { min-height: 44px; }
   .visual-media-toolbar > .button { flex: 1 1 auto; }
   .visual-article-field-label { font-size: 12px; }
 }
 @media (prefers-reduced-motion:reduce) { .visual-article-canvas textarea.visual-article-textarea { transition:none; } }
+@media (max-width: 900px), (pointer: coarse) {
+  .visual-cover-actions .button, .visual-body-actions .button, .visual-body-more summary,
+  .visual-body-photo .button, .visual-mode-switch button, .visual-article-optional > summary,
+  .visual-media-search input { min-height: 44px; }
+  .visual-article-optional > summary { padding-block: 12px; }
+}

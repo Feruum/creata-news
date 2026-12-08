@@ -7,6 +7,13 @@ describe('Creati pet activity', () => {
     expect(startPetPosition(bounds)).toEqual({ x: 314, y: 680 })
   })
 
+  test('protected play reserves space for the return control and bottom navigation', () => {
+    const bounds = petBounds(390, 844, 88, 64)
+    expect(bounds.minY).toBe(76)
+    expect(clampPet({ x: 150, y: 0 }, bounds).y).toBe(76)
+    expect(bounds.maxY + 64).toBeLessThanOrEqual(844 - 88)
+  })
+
   test('clamps a dropped pet to the visible screen even after resizing', () => {
     const bounds = petBounds(320, 500, 88)
     expect(clampPet({ x: 900, y: -20 }, bounds)).toEqual({ x: 244, y: 12 })

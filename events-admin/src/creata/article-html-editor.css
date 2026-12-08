@@ -45,7 +45,7 @@ textarea.article-html-code {
 .article-html-error {
   font-size: 13px;
   line-height: 1.5;
-  color: #b4233c;
+  color: var(--creata-error);
   overflow-wrap: anywhere;
 }
 .article-html-actions {
@@ -63,6 +63,6 @@ textarea.article-html-code {
 .article-live-prose strong { font-weight: 650; }
 @media (max-width: 600px) {
   .article-html-actions > .button { flex: 1 1 120px; }
-  .article-html-toolbar .button { min-height: 40px; }
+  .article-html-toolbar .button { min-height: 44px; }
   textarea.article-html-code { font-size: 16px; }
 }

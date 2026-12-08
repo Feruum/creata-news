@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAdmin } from './hooks'
 import { localized } from './domain'
 import { ErrorPanel, ExternalLink } from './ui'
+import { jobDiagnostics } from './job-recovery'
 import type { Job, List, Opportunity } from './types'
 
 type Brief={facts?:Array<{claim:string;sourceUrls:string[];numbers?:Array<{value:string;sourceUrl:string;quote:string}>;dates?:Array<{value:string;sourceUrl:string;quote:string}>}>;conflicts?:string[];singleSourceClaims?:string[];unavailableSources?:string[]}
@@ -12,7 +13,16 @@ export function PipelineProgress({job,brief=false}:{job:PipelineJob;brief?:boole
  const {locale,t}=useAdmin();const c=copy[locale];const research=job.checkpoints?.research?.output
  if(!['draft','rework','translate'].includes(job.kind))return null
  const phases=job.kind==='translate'?['translation'] as const:['research','draft','review'] as const
- return <div className='form-stack'><div aria-label={c.progress} className='job-detail-meta'>{phases.map(phase=>{const state=job.checkpoints?.[phase];return <span key={phase}><strong>{phase==='translation'?t('translate'):c[phase]}</strong>: {state?.status==='succeeded'?c.succeeded:state?.status==='running'?c.running:state?.status==='failed'?c.failed:c.pending}{state?.error&&<small className='source-error'>{state.error}</small>}</span>})}</div>{brief&&research&&<ResearchBrief value={research}/>}</div>
+ return <div className={brief?'form-stack':'job-phases'}><div aria-label={c.progress} className={brief?'job-detail-meta':'job-phase-states'}>{phases.map(phase=>{const state=job.checkpoints?.[phase];return <span key={phase}><strong>{phase==='translation'?t('translate'):c[phase]}</strong>: {state?.status==='succeeded'?c.succeeded:state?.status==='running'?c.running:state?.status==='failed'?c.failed:c.pending}</span>})}</div>{brief&&research&&<ResearchBrief value={research}/>}</div>
+}
+
+export function JobDiagnostics({job}:{job:Job}){
+ const {t}=useAdmin()
+ const messages=jobDiagnostics(job)
+ return messages.length>0?<details className='job-diagnostics'>
+   <summary>{t('jobDiagnostics')}</summary>
+   <ul>{messages.map(message=><li className='job-json' key={message}>{message}</li>)}</ul>
+ </details>:null
 }
 
 function ResearchBrief({value}:{value:Brief}){
@@ -27,7 +37,7 @@ export function ArticleResearch({articleId,opportunityIds=[],researchBrief}:{art
  const job=jobs.data?.items.find(j=>['draft','rework'].includes(j.kind))||jobs.data?.items.find(j=>j.kind==='translate')
  const linked=opportunities.data?.items.filter(o=>opportunityIds.includes(o.id))||[]
  return <>
-   {(job||researchBrief||jobs.error)&&<section className='panel'><h2>{c.progress}</h2>{jobs.error&&<ErrorPanel error={jobs.error}/>} {job&&<PipelineProgress job={job} brief/>}{(!job||job.kind==='translate')&&researchBrief&&<ResearchBrief value={researchBrief}/>}</section>}
+   {(job||researchBrief||jobs.error)&&<section className='panel'><h2>{c.progress}</h2>{jobs.error&&<ErrorPanel error={jobs.error}/>} {job&&<><PipelineProgress job={job} brief/><JobDiagnostics job={job}/></>}{(!job||job.kind==='translate')&&researchBrief&&<ResearchBrief value={researchBrief}/>}</section>}
    {opportunityIds.length>0&&(linked.length>0||opportunities.error)&&<section className='panel'><h2>{c.opportunities}</h2>{opportunities.error&&<ErrorPanel error={opportunities.error}/>} {linked.map(o=><div className='reference' key={o.id}><strong>{localized(o.title,locale)}</strong><p>{o.organization}</p><ExternalLink href={o.url}>{o.url}</ExternalLink></div>)}</section>}
  </>
 }

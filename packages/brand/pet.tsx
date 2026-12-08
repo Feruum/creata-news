@@ -1,15 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { PET_POSES, petBounds, clampPet, startPetPosition, planPetActivity, petFrame, readPetPreferences, type PetBounds, type PetPosition, type PetPose, type PetPreferences } from './pet-model'
 
 import { advancePetSwing, createPetSwing, samplePetSwing, petHeldFrame, type PetSwing } from './pet-swing'
 
 const STORAGE_KEY = 'creata-pet-preferences-v1'
+const OPEN_PLAY_EVENT = 'creata:pet-open-play'
+const PREFERENCES_EVENT = 'creata:pet-preferences'
 const copy = {
-  ru: { pet: 'Креати — питомец Creata News. Нажмите, чтобы погладить, или перетащите. Стрелки перемещают питомца.', menu: 'Настройки Креати', pause: 'Приостановить', resume: 'Продолжить', hide: 'Спрятать', show: 'Показать Креати' },
-  kk: { pet: 'Creati — Creata News үй жануары. Сипау үшін басыңыз немесе сүйреңіз. Көрсеткілермен жылжытыңыз.', menu: 'Creati баптаулары', pause: 'Кідірту', resume: 'Жалғастыру', hide: 'Жасыру', show: 'Creati көрсету' },
-  en: { pet: 'Creati, the Creata News pet. Click to pet, drag or use arrow keys to move.', menu: 'Creati settings', pause: 'Pause', resume: 'Resume', hide: 'Hide', show: 'Show Creati' },
+  ru: { pet: 'Креати — питомец Creata News. Нажмите, чтобы погладить, или перетащите. Стрелки перемещают питомца.', menu: 'Настройки Креати', pause: 'Приостановить', resume: 'Продолжить', hide: 'Спрятать', show: 'Показать Креати', play: 'Поиграть с Креати', playTitle: 'Игровой режим Креати', return: 'Вернуться к странице' },
+  kk: { pet: 'Creati — Creata News үй жануары. Сипау үшін басыңыз немесе сүйреңіз. Көрсеткілермен жылжытыңыз.', menu: 'Creati баптаулары', pause: 'Кідірту', resume: 'Жалғастыру', hide: 'Жасыру', show: 'Creati көрсету', play: 'Creati-мен ойнау', playTitle: 'Creati ойын режимі', return: 'Бетке оралу' },
+  en: { pet: 'Creati, the Creata News pet. Click to pet, drag or use arrow keys to move.', menu: 'Creati settings', pause: 'Pause', resume: 'Resume', hide: 'Hide', show: 'Show Creati', play: 'Play with Creati', playTitle: 'Creati play mode', return: 'Return to the page' },
 }
 type Locale = keyof typeof copy
 type Drag = { id: number; pointer: PetPosition; origin: PetPosition; moved: boolean }
@@ -23,8 +25,35 @@ function spriteStyle(pose: PetPose): CSSProperties {
   }
 }
 
+/** A real navigation control. The character never floats above ordinary work. */
+export function CreataPetDock({ locale = 'ru', className = '' }: { locale?: Locale; className?: string }) {
+  const [hidden, setHidden] = useState(false)
+  const t = copy[locale]
+  useEffect(() => {
+    const sync = () => {
+      try { setHidden(readPetPreferences(localStorage.getItem(STORAGE_KEY)).hidden) } catch {}
+    }
+    const preferencesChanged = (event: Event) => setHidden((event as CustomEvent<PetPreferences>).detail.hidden)
+    sync()
+    window.addEventListener('storage', sync)
+    window.addEventListener(PREFERENCES_EVENT, preferencesChanged)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener(PREFERENCES_EVENT, preferencesChanged)
+    }
+  }, [])
+  const label = hidden ? t.show : t.play
+  return <button type="button" data-testid="creati-dock" className={`creati-dock ${className}`.trim()}
+    aria-label={label} title={label} aria-haspopup="dialog"
+    onClick={event => window.dispatchEvent(new CustomEvent(OPEN_PLAY_EVENT, { detail: event.currentTarget }))}>
+    <span className="creati-sprite" style={spriteStyle(hidden ? 'sleepy' : 'neutral')} aria-hidden="true"/>
+  </button>
+}
+
 export function CreataPet({ locale, publicSite = false }: { locale?: Locale; publicSite?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const cat = useRef<HTMLButtonElement>(null)
   const position = useRef<PetPosition | null>(null)
   const bounds = useRef<PetBounds>(petBounds(0, 0, 0))
@@ -37,6 +66,7 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
   const lastTap = useRef(-Infinity)
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [ready, setReady] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [preferences, setPreferences] = useState<PetPreferences>({ hidden: false, paused: false })
   const [language, setLanguage] = useState<Locale>(locale ?? 'ru')
   const [reduced, setReduced] = useState(false)
@@ -68,6 +98,29 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
       swingSprite.current.dataset.shaking = 'false'
     }
   }, [])
+
+  const closePlay = useCallback(() => {
+    if (!dialog.current?.open && !opener.current) return
+    const active = drag.current
+    drag.current = null
+    if (active && cat.current?.hasPointerCapture(active.id)) cat.current.releasePointerCapture(active.id)
+    stopSwing()
+    clearTimeout(reactionTimer.current)
+    setHeld(false)
+    setMenu(false)
+    setHovered(false)
+    setReaction(null)
+    if (dialog.current?.open) dialog.current.close()
+    setPlaying(false)
+    const target = opener.current
+    opener.current = null
+    queueMicrotask(() => {
+      const dock = target?.isConnected && target.getClientRects().length
+        ? target
+        : Array.from(document.querySelectorAll<HTMLButtonElement>('.creati-dock')).find(button => button.getClientRects().length)
+      dock?.focus({ preventScroll: true })
+    })
+  }, [stopSwing])
 
   function drawSwing(now: number) {
     const sprite = swingSprite.current
@@ -109,7 +162,7 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
 
   useEffect(() => {
     const resize = () => {
-      bounds.current = petBounds(window.innerWidth, window.innerHeight, publicSite && window.innerWidth < 900 ? 88 : 0)
+      bounds.current = petBounds(window.innerWidth, window.innerHeight, publicSite && window.innerWidth < 900 ? 88 : 0, 64)
       place(position.current ?? startPetPosition(bounds.current))
     }
     resize()
@@ -117,6 +170,12 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const motionChanged = () => setReduced(media.matches)
     const visibilityChanged = () => setVisible(!document.hidden)
+    const preferencesChanged = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY) return
+      const next = readPetPreferences(event.newValue)
+      setPreferences(next)
+      if (next.hidden && dialog.current?.open) closePlay()
+    }
     const langChanged = () => setLanguage(localeOf(document.documentElement.lang))
     const observer = new MutationObserver(langChanged)
     motionChanged()
@@ -126,22 +185,84 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
     media.addEventListener('change', motionChanged)
     document.addEventListener('visibilitychange', visibilityChanged)
     window.addEventListener('resize', resize)
+    window.addEventListener('storage', preferencesChanged)
     setReady(true)
     return () => {
       observer.disconnect()
       media.removeEventListener('change', motionChanged)
       document.removeEventListener('visibilitychange', visibilityChanged)
       window.removeEventListener('resize', resize)
+      window.removeEventListener('storage', preferencesChanged)
       clearTimeout(reactionTimer.current)
       stopSwing()
     }
-  }, [place, publicSite, stopSwing])
+  }, [place, publicSite, stopSwing, closePlay])
+
+  useEffect(() => {
+    const openPlay = (event: Event) => {
+      if (dialog.current?.open) return
+      const target = (event as CustomEvent<HTMLElement>).detail
+      if (!(target instanceof HTMLElement) || !target.isConnected) return
+      opener.current = target
+      firstWalk.current = true
+      lastTap.current = -Infinity
+      if (preferences.hidden) {
+        const next = { ...preferences, hidden: false }
+        setPreferences(next)
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch {}
+      }
+      setPlaying(true)
+    }
+    window.addEventListener(OPEN_PLAY_EVENT, openPlay)
+    return () => window.removeEventListener(OPEN_PLAY_EVENT, openPlay)
+  }, [preferences])
+
+  useEffect(() => {
+    if (ready) window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT, { detail: preferences }))
+  }, [preferences, ready])
+
+  // Native modal isolation protects the underlying task controls even while the
+  // user deliberately drags the character across the viewport.
+  useLayoutEffect(() => {
+    if (!playing || !ready || !dialog.current) return
+    const element = dialog.current
+    const overflow = document.body.style.overflow
+    try { element.showModal() } catch { closePlay(); return }
+    document.body.style.overflow = 'hidden'
+    place(startPetPosition(bounds.current))
+    cat.current?.focus({ preventScroll: true })
+    return () => {
+      if (element.open) element.close()
+      document.body.style.overflow = overflow
+    }
+  }, [playing, ready, place, closePlay])
+
+  useEffect(() => {
+    if (!playing) return
+    const closeWhenHidden = () => { if (document.hidden) closePlay() }
+    const openedUrl = window.location.href
+    const navigation = new MutationObserver(() => {
+      if (window.location.href !== openedUrl || !opener.current?.isConnected) closePlay()
+    })
+    navigation.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('resize', closePlay)
+    window.addEventListener('popstate', closePlay)
+    window.addEventListener('hashchange', closePlay)
+    document.addEventListener('visibilitychange', closeWhenHidden)
+    return () => {
+      window.removeEventListener('resize', closePlay)
+      window.removeEventListener('popstate', closePlay)
+      window.removeEventListener('hashchange', closePlay)
+      document.removeEventListener('visibilitychange', closeWhenHidden)
+      navigation.disconnect()
+    }
+  }, [playing, closePlay])
 
   // A timeout waits between activities. Only an active walk needs a frame loop;
   // pose changes are discrete, so the rest of the app does not animate or render.
   useEffect(() => {
     setAutoPose('neutral')
-    if (!ready || hidden || paused || reduced || !visible || hovered || held || menu || reaction) return
+    if (!playing || !ready || hidden || paused || reduced || !visible || hovered || held || menu || reaction) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let frame: number | undefined
     let cancelled = false
@@ -178,21 +299,16 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
       clearTimeout(timer)
       if (frame !== undefined) cancelAnimationFrame(frame)
     }
-  }, [ready, hidden, paused, reduced, visible, hovered, held, menu, reaction, place])
+  }, [playing, ready, hidden, paused, reduced, visible, hovered, held, menu, reaction, place])
 
   useEffect(() => {
     if (!menu) return
     const closeOutside = (event: globalThis.PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setMenu(false)
     }
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') { setMenu(false); cat.current?.focus() }
-    }
     document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('keydown', closeOnEscape)
     return () => {
       document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('keydown', closeOnEscape)
     }
   }, [menu])
 
@@ -277,14 +393,24 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
     setHovered(false)
     setPreferences(next)
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch {}
+    if (next.hidden) closePlay()
   }
 
   const pose: PetPose = held ? 'held' : reaction ?? (hovered ? 'curious' : autoPose)
-  return <div ref={root} className="creati-pet" data-testid="creati-pet" data-ready={ready} data-hidden={hidden} data-public={publicSite} data-held={held} data-open={menu} data-menu-align={menuAlign} data-menu-side={menuSide}
+  if (!playing) return null
+  return <dialog ref={dialog} className="creati-play-dialog" data-testid="creati-play-dialog" aria-label={t.playTitle}
+    onCancel={event => {
+      event.preventDefault()
+      if (menu) { setMenu(false); cat.current?.focus() }
+      else closePlay()
+    }}
+    onClick={event => { if (event.target === event.currentTarget) closePlay() }}>
+    <div className="creati-play-toolbar">
+      <span>{t.playTitle}</span>
+      <button type="button" className="creati-play-return" onClick={closePlay}>{t.return}</button>
+    </div>
+    <div ref={root} className="creati-pet" data-testid="creati-pet" data-ready={ready} data-public={publicSite} data-held={held} data-open={menu} data-menu-align={menuAlign} data-menu-side={menuSide}
     onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }} onPointerLeave={() => setHovered(false)}>
-    {hidden ? <button type="button" className="creati-restore" aria-label={t.show} title={t.show} onClick={() => updatePreferences({ ...preferences, hidden: false })}>
-      <span className="creati-sprite" style={spriteStyle('neutral')} aria-hidden="true"/>
-    </button> : <>
       <button ref={cat} className="creati-cat" data-testid="creati-cat" data-pose={pose} type="button" draggable={false} aria-label={t.pet} onDragStart={event => event.preventDefault()}
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event => pointerEnd(event)}
         onPointerCancel={event => pointerEnd(event, true)} onLostPointerCapture={event => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) pointerEnd(event, true) }}
@@ -300,6 +426,6 @@ export function CreataPet({ locale, publicSite = false }: { locale?: Locale; pub
         <button type="button" onClick={() => updatePreferences({ ...preferences, paused: !paused })}>{paused ? t.resume : t.pause}</button>
         <button type="button" onClick={() => updatePreferences({ ...preferences, hidden: true })}>{t.hide}</button>
       </div>}
-    </>}
-  </div>
+    </div>
+  </dialog>
 }

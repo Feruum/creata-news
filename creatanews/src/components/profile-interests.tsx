@@ -42,7 +42,7 @@ export function InterestOnboardingProvider({locale,categories,children}:{locale:
   async function save(preferences:InterestPreferences){
     await request<User>('/account',{method:'PATCH',body:JSON.stringify(preferences)})
     await refresh()
-    if(preferences.locale&&preferences.locale!==locale){const {pathname,search,hash}=window.location;router.replace(switchLocale(pathname,preferences.locale)+search+hash)}
+    if(preferences.locale&&preferences.locale!==locale){const {pathname,search,hash}=window.location;router.replace(switchLocale(pathname+search+hash,preferences.locale))}
   }
   return <OnboardingContext.Provider value={()=>{if(user)setRequestedUser(user.id)}}>
     {children}

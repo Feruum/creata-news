@@ -36,6 +36,7 @@
 .thumbnail img{object-fit:cover}
 .thumbnail .artworkFallback{font-size:clamp(10px,1.4vw,17px);padding:5px}
 .thumbnailIndex{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:4px;font-variant-numeric:tabular-nums}
+.secondaryStories h2,.posterCopy h3{text-wrap:balance}
 .pickerChoices button[aria-pressed='true'] .thumbnailIndex::after{content:'';display:block;width:5px;height:5px;border-radius:50%;background:currentColor}
 .pickerChoices button:focus-visible{outline-offset:3px}
 .readStory{display:inline-flex;align-items:center;gap:12px;color:var(--accent);font-size:13px;font-family:var(--font-ui);font-weight:600;margin-top:8px;min-height:44px;line-height:1.4}

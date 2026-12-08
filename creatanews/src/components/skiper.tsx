@@ -4,7 +4,7 @@
    preserved from creata-news-v2. Attribution: https://skiper-ui.com/ */
 import { motion, useReducedMotion, useScroll, useMotionValueEvent, animate } from 'motion/react'
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
 import type { Locale } from '@/lib/models'
 import { copy } from '@/lib/i18n'
 import { useCarousel } from '@/shared/hooks/use-carousel'
@@ -20,7 +20,6 @@ export function TextRoll({children}: {children: string}) {
 export function ReadingProgress({locale}: {locale: Locale}) {
   const { scrollYProgress } = useScroll()
   const [percent, setPercent] = useState(0)
-  const segmentCount = 4
   const t = copy[locale]
   useMotionValueEvent(scrollYProgress, 'change', value => setPercent(Math.round(Math.max(0, Math.min(1, value)) * 100)))
 
@@ -31,13 +30,9 @@ export function ReadingProgress({locale}: {locale: Locale}) {
 
   return <button type='button' className={progressStyles.button}
     aria-label={`${t.readingProgress}: ${percent}%. ${t.backToTop}`} onClick={backToTop}>
-    {Array.from({ length: segmentCount }, (_, index) => {
-      const fill = Math.max(0, Math.min(100, percent * segmentCount - index * 100))
-      return <span key={index} className={progressStyles.segment} aria-hidden='true'
-        style={{ '--segment-progress': `${fill}%` } as CSSProperties}>
-        {index === 0 && <span className={progressStyles.label}>{percent}%</span>}
-      </span>
-    })}
+    <span className={progressStyles.label} aria-hidden='true'>{percent}%</span>
+    <span className={progressStyles.track} data-testid='reading-progress-track' aria-hidden='true' style={{ '--progress': `${percent}%` } as CSSProperties}/>
+    <ArrowUp size={18} aria-hidden='true'/>
   </button>
 }
 export function AnimatedNumber({value}: {value: number}) {

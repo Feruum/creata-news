@@ -67,3 +67,40 @@ strong,b{font-weight:700}
 .app-shell .home-newspaper-kicker{font-family:var(--font-ui);letter-spacing:normal;text-transform:none}
 .app-shell .article-card .card-meta,.app-shell .article-card .card-kicker{font-family:var(--font-ui)}
 .app-shell .button,.prototype-opportunity-scope .btn,.classic-home-footer-subscribe>a,.home-footer-subscribe>a{font-family:var(--font-ui)}
+
+/* Long editorial headlines balance in the existing columns, not at the
+   expense of text or a forced number of lines. */
+.app-shell :is(.classic-home-pair-grid,.home-pair-grid,.story-grid) .article-card h2{text-wrap:balance}
+.opportunity-catalog .listing-toolbar select{min-height:44px;max-width:100%}
+
+/* Font swaps can move a whole breadcrumb/byline item from the far edge of
+   a phone to the next row. The article's metadata now wraps within each
+   item, so the title, lead and reserved cover frame don't relocate together.
+   Keep the real brand faces and swap behaviour unchanged. */
+@media (max-width:600px){
+ .catalog-shell .article-header :is(.card-kicker,.article-byline){flex-wrap:nowrap;column-gap:8px;align-items:baseline}
+ .catalog-shell .article-header :is(.card-kicker,.article-byline)>*{min-width:0;overflow-wrap:anywhere}
+ /* Keep a short region code intact, while allowing an imported long region
+    name to wrap rather than forcing horizontal overflow. */
+ .catalog-shell .article-header .card-kicker>span{flex:0 0 auto;max-width:35%}
+ .catalog-shell .article-header :is(.card-kicker,.article-byline) a{display:inline-flex;align-items:center;min-height:24px;scroll-margin-block-end:calc(var(--bottom-nav-height) + var(--bottom-nav-inset) + 16px)}
+}
+
+/* Ordinary reading never mounts a floating pet. Four mobile controls share
+   the already reserved bottom-nav clearance, not four navigation links. */
+@media (max-width:899px){
+ .app-shell .site-header .header-pet-dock{display:none}
+ .app-shell.home-shell .site-header .header-pet-dock{display:grid}
+ .app-shell .bottom-nav{width:min(244px,calc(100% - 24px))}
+ .app-shell .bottom-nav a{flex:1;min-width:44px}
+}
+/* In the existing alternative home, which has no bottom nav, give the
+   header controls an in-flow second row only when they cannot all fit. */
+@media (max-width:439px){
+ .app-shell.home-shell .site-header{flex-wrap:wrap}
+ .app-shell.home-shell .site-header .header-controls{flex-wrap:wrap;max-width:100%}
+}
+@media (900px <= width < 1150px){
+ .app-shell:not(.home-shell) .desktop-nav a{padding-inline:12px}
+ .app-shell:not(.home-shell) .desktop-nav a>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}

@@ -38,6 +38,14 @@ export function currentDraftJob(article: EditableArticle, jobs: Job[]): Job | un
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]
 }
 
+/** Publication requires actual (not fallback) titles and bodies in every locale. */
+export function missingArticleTranslations(article: Pick<Article, 'title' | 'body'>) {
+  return locales.map(language => ({
+    language,
+    fields: (['title', 'body'] as const).filter(field => !article[field]?.[language]?.trim()),
+  })).filter(item => item.fields.length > 0)
+}
+
 const translationFields = ['title', 'lead', 'body', 'summary', 'actions'] as const
 export const articleTranslationDelay = 3500
 

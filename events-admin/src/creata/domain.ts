@@ -34,13 +34,26 @@ export function allowedArticleActions(user: User, article: Article,p0=false): Ar
 }
 export function filterArticles(items: Article[], filters: { query: string; locale: Locale; status: string; categoryId: string; authorId: string; language?: Locale | ''; from?: string; to?: string }): Article[] {
   const q = filters.query.trim().toLocaleLowerCase()
-  return items.filter(a => { const day = calendarDay(a.updatedAt || a.publishedAt || a.createdAt); return (!filters.language || !!a.title?.[filters.language]?.trim()) && (!filters.from || day >= filters.from) && (!filters.to || day <= filters.to) && (!filters.status || a.status === filters.status) && (!filters.categoryId || a.categoryId === filters.categoryId) && (!filters.authorId || a.authorId === filters.authorId) && (!q || [localized(a.title, filters.locale), a.author?.name || '', a.region, ...(a.tags || [])].join(' ').toLocaleLowerCase().includes(q)) })
+  return items.filter(a => { const day = calendarDay(a.updatedAt || a.publishedAt || a.createdAt); return (!filters.language || !!a.title?.[filters.language]?.trim()) && (!filters.from || day >= filters.from) && (!filters.to || day <= filters.to) && (!filters.status || (filters.status === 'current' ? a.status !== 'published' : a.status === filters.status)) && (!filters.categoryId || a.categoryId === filters.categoryId) && (!filters.authorId || a.authorId === filters.authorId) && (!q || [localized(a.title, filters.locale), a.author?.name || '', a.region, ...(a.tags || [])].join(' ').toLocaleLowerCase().includes(q)) })
 }
-export function validateSource(source: Pick<Source, 'name' | 'type' | 'url' | 'intervalMinutes'>): 'invalidUrl' | 'invalidInterval' | 'required' | null {
-  if (!source.name.trim() || !source.url.trim()) return 'required'
-  try { const url = new URL(source.url); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || (source.type === 'telegram' && !['t.me', 'telegram.me'].includes(url.hostname))) return 'invalidUrl' } catch { return 'invalidUrl' }
-  if (!Number.isInteger(source.intervalMinutes) || source.intervalMinutes < 15 || source.intervalMinutes > 1440) return 'invalidInterval'
+type SourceInput = Pick<Source, 'name' | 'type' | 'url' | 'intervalMinutes'>
+export type SourceValidationIssue = { field: 'name' | 'url' | 'intervalMinutes'; message: 'invalidUrl' | 'invalidInterval' | 'required' }
+
+export function sourceValidationIssue(source: SourceInput): SourceValidationIssue | null {
+  if (!source.name.trim()) return { field: 'name', message: 'required' }
+  if (!source.url.trim()) return { field: 'url', message: 'required' }
+  try {
+    const url = new URL(source.url)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      (source.type === 'telegram' && !['t.me', 'telegram.me'].includes(url.hostname))) return { field: 'url', message: 'invalidUrl' }
+  } catch { return { field: 'url', message: 'invalidUrl' } }
+  if (!Number.isInteger(source.intervalMinutes) || source.intervalMinutes < 15 || source.intervalMinutes > 1440) {
+    return { field: 'intervalMinutes', message: 'invalidInterval' }
+  }
   return null
+}
+export function validateSource(source: SourceInput): SourceValidationIssue['message'] | null {
+  return sourceValidationIssue(source)?.message ?? null
 }
 export const statuses = ['new', 'writing', 'review', 'rework', 'approved', 'scheduled', 'published', 'unpublished', 'rejected'] as const
 export const articleFields = (a: Article, includeStoryDevelopment = storyDevelopmentVisible) => ({

@@ -1,10 +1,11 @@
 .calendar{min-width:0}
 .calendar .toolbar{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:12px 20px;
+  /* Keep the heading and date strip in separate rows. Branded font metrics
+     and varying date counts must not move the entire strip across the grid. */
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  gap:12px;
   height:auto;
   margin-bottom:20px;
 }

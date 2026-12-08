@@ -1,3 +1,4 @@
+import { CategorySelectOptions } from './category-checks'
 import {applicationUrls} from './demo'
 import { useState } from 'react'
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query'
@@ -30,7 +31,7 @@ function LaunchForm({item,onClose}:{item?:Launch;onClose:()=>void}) {
     <div className='form-grid'>
       <Field label={t('launchDate')}><input required type='date' value={value.launchDate} onChange={e=>update('launchDate',e.target.value)}/></Field>
       <Field label={t('country')}><input maxLength={100} value={value.country} onChange={e=>update('country',e.target.value)}/></Field>
-      <Field label={t('topic')}><select value={value.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option>{categories.data?.items.map(category=><option key={category.id} value={category.id}>{localized(category.name,locale)}</option>)}</select></Field>
+      <Field label={t('topic')}><select value={value.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option><CategorySelectOptions items={categories.data?.items??[]}/></select></Field>
       <Field label={t('status')}><select value={value.status} onChange={e=>update('status',e.target.value as Launch['status'])}><option value='draft'>{t('launchDraft')}</option><option value='published'>{t('published')}</option><option value='archived'>{t('launchArchived')}</option></select></Field>
     </div>
     <Field label={t('launchWebsite')}><input required type='url' value={value.url} onChange={e=>update('url',e.target.value)}/></Field>

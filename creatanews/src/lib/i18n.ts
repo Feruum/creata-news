@@ -2,7 +2,16 @@ import type { Locale, Localized } from './models'
 export const locales = ['ru', 'kk', 'en'] as const
 export function isLocale(value: string): value is Locale { return locales.includes(value as Locale) }
 export function localePath(locale: Locale, path = '') { return `/${locale}${!path || path === '/' ? '' : path.startsWith('/') ? path : `/${path}`}` }
-export function switchLocale(path: string, locale: Locale) { const parts = path.split('/').filter(Boolean); if (isLocale(parts[0] || '')) parts.shift(); return localePath(locale, parts.join('/')) }
+export function switchLocale(href: string, locale: Locale) {
+  // Replace only the leading locale. Treat the query and fragment as opaque:
+  // rebuilding them from an object would lose repeated or encoded values.
+  const boundary = href.search(/[?#]/)
+  const pathname = boundary < 0 ? href : href.slice(0, boundary)
+  const suffix = boundary < 0 ? '' : href.slice(boundary)
+  const parts = pathname.split('/').filter(Boolean)
+  if (isLocale(parts[0] || '')) parts.shift()
+  return localePath(locale, parts.join('/')) + suffix
+}
 export function localize(value: Localized | string | undefined | null, locale: Locale): string { return typeof value === 'string' ? value : value?.[locale] || '' }
 // Month names are explicit: Chrome and server ICU ship different Kazakh CLDR
 // coverage. Only numeric Gregorian date parts depend on Intl, avoiding SSR

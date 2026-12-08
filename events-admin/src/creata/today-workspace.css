@@ -4,7 +4,7 @@
 .today-intake-toggle { white-space:nowrap; }
 .today-workspace-bar .today-intake-toggle { min-height:40px; }
 .today-import-dialog[hidden] { display:none !important; }
-.today-import-dialog .modal-inner > header { margin-bottom:12px; }
+.today-import-dialog:not(.modal--fixed-actions) .modal-inner > header { margin-bottom:12px; }
 .today-import-dialog .bulk-intake { padding:0; margin:0; border:0; background:transparent; box-shadow:none; }
 .today-import-dialog .quick-intake { margin-top:16px; margin-bottom:0; }
 .today-workspace-new { min-height:40px; white-space:nowrap; }
@@ -31,21 +31,28 @@
 .today-article-workspace .visual-article-canvas textarea::selection { background:var(--accent-soft); color:var(--text); }
 .today-article-workspace .article-workspace-controls { z-index:40; }
 @media(max-width:760px){
-  .today-workspace-bar { grid-template-columns:auto minmax(0,1fr) 40px; gap:6px; }
-  .today-intake-toggle { padding:8px; gap:4px; }
-  .today-article-switch select { font-size:12px; }
-  .today-workspace-new { width:40px; padding:0; }
+  .today-workspace-bar { grid-template-columns:auto minmax(0,1fr) 44px; gap:6px; }
+  .today-workspace-bar .today-intake-toggle { min-height:44px; padding:8px; gap:4px; }
+  .today-article-switch select { font-size:12px; min-height:44px; }
+  .today-workspace-new { width:44px; padding:0; }
   .today-workspace-new span { display:none; }
   .today-article-workspace .article-workspace-compact-head { gap:5px 8px; }
-  .today-article-workspace .article-workspace-compact-head .back-link { display:flex; align-items:center; justify-content:center; min-width:40px; min-height:40px; }
+  .today-article-workspace .article-workspace-compact-head .back-link { display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
   .today-article-workspace .article-workspace-compact-head .back-link span,
   .today-article-workspace .article-workspace-compact-head .article-version-action span { display:none; }
-  .today-article-workspace .article-workspace-compact-head .article-version-action { padding:6px; width:40px; min-height:40px; }
+  .today-article-workspace .article-workspace-compact-head .article-version-action { padding:6px; width:44px; min-height:44px; }
   .today-article-workspace .article-workspace-compact-head .page-actions { margin-inline-start:auto; gap:4px; }
   .today-article-workspace .editor-tabs { width:100%; }
-  .today-article-workspace .editor-tabs > button { flex:1; justify-content:center; min-height:40px; font-size:12px; padding-inline:5px; }
+  .today-article-workspace .editor-tabs > button { flex:1; justify-content:center; min-height:44px; font-size:12px; padding-inline:5px; }
   .today-article-workspace .article-editor-toolbar { gap:6px; }
-  .today-article-workspace .article-readiness { font-size:11px; }
-  .today-article-workspace .article-readiness .button { min-height:36px; }
+  .today-article-workspace .article-readiness { font-size:12px; }
+  .today-article-workspace .article-readiness .button { min-height:44px; }
   .today-article-workspace .visual-article-canvas { gap:13px; padding-inline:14px; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .today-workspace-bar .today-intake-toggle,
+  .today-workspace-new,
+  .today-article-switch select,
+  .today-article-workspace .article-readiness .button,
+  .today-article-workspace .editor-tabs > button { min-height: 44px; }
 }

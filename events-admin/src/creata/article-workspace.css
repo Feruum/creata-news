@@ -66,11 +66,15 @@
   .article-workspace-controls { align-items: stretch; }
   .article-workspace-actions { justify-content: flex-start; margin-inline-start: 0; }
   .article-action-menu { inset-inline-end: auto; inset-inline-start: 0; }
-  .article-workspace-actions .button { min-height: 40px; }
+  .article-workspace-actions .button { min-height: 44px; }
   .article-workspace-compact-head .page-actions { margin-inline-start: 0; }
   .article-workspace[data-embedded='true'] .article-workspace-status:not([data-guidance='conflict']):not([data-guidance='articleManualEditing']):not([data-guidance='articleProcessing']):not([data-guidance='articleProcessingCheck']) > p { display: none; }
   .article-workspace[data-embedded='true'] .article-workspace-status[data-compact-status='false'],
   .article-workspace[data-embedded='true'] .article-workspace-controls:has(> .article-workspace-status[data-compact-status='false']):has(> .article-workspace-actions:empty) { display: none; }
   .article-workspace[data-embedded='true'] .article-workspace-controls { gap: 5px; padding: 6px 8px; }
-  .article-workspace[data-embedded='true'] .article-workspace-actions .button { min-height: 34px; font-size: 12px; }
+  .article-workspace[data-embedded='true'] .article-workspace-actions .button { min-height: 44px; font-size: 12px; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .article-workspace-compact-head .page-actions .button,
+  .article-workspace-actions .button { min-height: 44px; }
 }

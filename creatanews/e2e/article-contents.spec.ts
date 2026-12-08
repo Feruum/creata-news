@@ -49,15 +49,16 @@ test('article contents link to the sections on desktop and mobile', async ({ pag
   }
 })
 
-test('segmented reading progress follows scroll and returns to the top', async ({ page }) => {
+test('compact reading progress follows scroll and returns to the top', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/ru/articles/akku-vtoraya-zhizn')
 
     const progress = page.getByRole('button', { name: /^Прогресс чтения/ })
-    const segments = progress.locator(':scope > span')
-    await expect(segments).toHaveCount(4)
+    const track = progress.getByTestId('reading-progress-track')
+    await expect(track).toHaveCount(1)
+    await expect(track).toHaveCSS('--progress', '0%')
     await expect(progress).toHaveAccessibleName('Прогресс чтения: 0%. Вернуться к началу статьи')
     await expect(progress).toBeInViewport({ ratio: 1 })
 
@@ -66,14 +67,13 @@ test('segmented reading progress follows scroll and returns to the top', async (
       window.scrollTo({ top: scrollable * 0.12, behavior: 'instant' })
     })
     await expect(progress).toHaveText('12%')
-    await expect(segments.first()).toHaveCSS('--segment-progress', '48%')
-    await expect(segments.first()).toHaveCSS('background-image', /rgb\(75, 68, 246\)/)
-    await expect(segments.last()).toHaveCSS('--segment-progress', '0%')
+    await expect(track).toHaveCSS('--progress', '12%')
+    await expect(track).toHaveCSS('background-image', /rgb\(75, 68, 246\)/)
     await expect(progress).toBeInViewport({ ratio: 1 })
 
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
     await expect(progress).toHaveText('100%')
-    await expect(segments.last()).toHaveCSS('--segment-progress', '100%')
+    await expect(track).toHaveCSS('--progress', '100%')
     if (width === 768) {
       const nav = page.locator('.bottom-nav')
       await expect(nav).toBeInViewport()

@@ -1,11 +1,48 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAdmin, useCategories } from './hooks'
-import { localized, validateSource } from './domain'
+import { validateSource } from './domain'
+import { CategoryChecks } from './category-checks'
 import { Button, ErrorPanel, Field, Modal } from './ui'
 import type { Locale } from './types'
-export function CollectLinkDialog({onClose}:{onClose:()=>void}){
- const {api,t,locale,toast}=useAdmin(),client=useQueryClient(),categories=useCategories();const [url,setUrl]=useState(''),[lang,setLang]=useState<Locale>(locale),[topics,setTopics]=useState<string[]>([]),[invalid,setInvalid]=useState(false)
- const mutation=useMutation({mutationFn:()=>api('/admin/bank/collect',{method:'POST',body:JSON.stringify({url,locale:lang,topics})}),onSuccess:()=>{void client.invalidateQueries({queryKey:['bank']});toast(t('sourceQueued'));onClose()}})
- return <Modal title={t('submitLink')} onClose={onClose}><form className='form-stack' onSubmit={e=>{e.preventDefault();const error=validateSource({name:'manual',type:'website',url,intervalMinutes:15});setInvalid(!!error);if(!error)mutation.mutate()}}><p className='panel-description'>{t('submitLinkHelp')}</p><Field label={t('url')}><input required type='url' value={url} onChange={e=>setUrl(e.target.value)} placeholder='https://example.com/story'/></Field><Field label={t('language')}><select value={lang} onChange={e=>setLang(e.target.value as Locale)}><option value='ru'>RU</option><option value='kk'>ҚАЗ</option><option value='en'>EN</option></select></Field><div className='field'><span>{t('topic')}</span><div className='topic-checks'>{categories.data?.items.map(c=><label className='topic-check' key={c.id}><input type='checkbox' checked={topics.includes(c.id)} onChange={()=>setTopics(v=>v.includes(c.id)?v.filter(x=>x!==c.id):[...v,c.id])}/>{localized(c.name,locale)}</label>)}</div></div>{invalid&&<p className='form-error'>{t('invalidUrl')}</p>}{mutation.error&&<ErrorPanel error={mutation.error}/>}<div className='form-actions'><Button type='button' variant='secondary' onClick={onClose}>{t('cancel')}</Button><Button disabled={mutation.isPending}>{t('submitLink')}</Button></div></form></Modal>
+
+export function CollectLinkDialog({onClose}:{onClose:()=>void}) {
+ const {api,t,locale,toast}=useAdmin(),client=useQueryClient(),categories=useCategories()
+ const [url,setUrl]=useState(''),[lang,setLang]=useState<Locale>(locale),[topics,setTopics]=useState<string[]>([])
+ const [error,setError]=useState<ReturnType<typeof validateSource>>(null)
+ const input=useRef<HTMLInputElement>(null),errorId=useId()
+ const validate=()=>validateSource({name:'manual',type:'website',url,intervalMinutes:15})
+ const mutation=useMutation({
+  mutationFn:()=>api('/admin/bank/collect',{method:'POST',body:JSON.stringify({url,locale:lang,topics})}),
+  onSuccess:()=>{void client.invalidateQueries({queryKey:['bank']});toast(t('sourceQueued'));onClose()},
+ })
+ const close=()=>{if(!mutation.isPending)onClose()}
+
+ return <Modal fixedActions title={t('submitLink')} onClose={close} closeDisabled={mutation.isPending}>
+  <form className='modal-form' onSubmit={event=>{
+   event.preventDefault()
+   if(mutation.isPending)return
+   const issue=validate()
+   setError(issue)
+   if(issue){input.current?.focus();input.current?.scrollIntoView({block:'nearest'});return}
+   mutation.mutate()
+  }}>
+   <div className='modal-fields form-stack'>
+    <p className='panel-description'>{t('submitLinkHelp')}</p>
+    <Field label={t('url')}><input ref={input} required type='url' value={url} disabled={mutation.isPending}
+      aria-invalid={error?true:undefined} aria-describedby={error?errorId:undefined}
+      onInvalid={()=>setError(validate()??'invalidUrl')}
+      onChange={e=>{setUrl(e.target.value);setError(null)}} placeholder='https://example.com/story'/></Field>
+    <Field label={t('language')}><select value={lang} disabled={mutation.isPending} onChange={e=>setLang(e.target.value as Locale)}><option value='ru'>RU</option><option value='kk'>ҚАЗ</option><option value='en'>EN</option></select></Field>
+    <div className='field'><span>{t('topic')}</span><CategoryChecks label={t('topic')} items={categories.data?.items??[]} selectedIds={topics}
+      onToggle={id=>setTopics(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id])} disabled={mutation.isPending}/></div>
+   </div>
+   <div className='form-actions'>
+    {error&&<p id={errorId} className='form-error source-form-validation' role='alert'>{t(error)}</p>}
+    {mutation.error&&<ErrorPanel error={mutation.error}/>}
+    <Button type='button' variant='secondary' onClick={close} disabled={mutation.isPending}>{t('cancel')}</Button>
+    <Button disabled={mutation.isPending}>{t('submitLink')}</Button>
+   </div>
+  </form>
+ </Modal>
 }

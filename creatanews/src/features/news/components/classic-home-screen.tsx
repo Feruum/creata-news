@@ -16,6 +16,7 @@ import { StateMessage } from '@/components/state-message'
 import { ArticleCard } from '@/components/cards'
 import {CreataBrand} from '@creata/brand/logo'
 import {homeStoryImage} from '../home-story-images'
+import {isBundledPublicImage} from '@/lib/bundled-public-images'
 import { OpportunitiesBand } from '@/features/opportunities/opportunities-band'
 import { adaptArticleForHome,type HomeStory } from '../home-adapter'
 import {articleTopics,topics,topicLabel,topicDescription,type Topic} from '@/lib/topics'
@@ -32,10 +33,15 @@ const homeCopy={
   en:{spotlight:'In the spotlight',lead:'Top stories',more:'More stories',latest:'Latest news',expand:'Expand collection',collapse:'Collapse collection'},
 }
 
-function StoryArtwork({story,hero=false,eager=false,thumbnail=false}:{story:HomeStory;hero?:boolean;eager?:boolean;thumbnail?:boolean}){
-  const[failedImage,setFailedImage]=useState<string>()
+function StoryArtwork({story,hero=false,eager=false,thumbnailCount}:{story:HomeStory;hero?:boolean;eager?:boolean;thumbnailCount?:number}){
+  const[failedImage,setFailedImage]=useState<string>(),[failedDerivative,setFailedDerivative]=useState<string>()
   const image=story.imageUrl
-  return image&&image!==failedImage?<Image src={image} alt={thumbnail?'':story.imageAlt} fill unoptimized sizes={thumbnail?'120px':hero?'(min-width: 1100px) 650px, (min-width: 700px) 65vw, 100vw':'(min-width: 900px) 340px, 85vw'} loading={hero||eager?'eager':'lazy'} className={story.format==='graphic'?styles.graphicArtwork:undefined} style={story.format==='graphic'?{objectFit:'contain',backgroundColor:'var(--soft)'}:undefined} onError={()=>setFailedImage(image)}/>:<span className={styles.artworkFallback} aria-hidden='true'><CreataBrand/></span>
+  const thumbnail=thumbnailCount!==undefined
+  const optimize=thumbnail&&isBundledPublicImage(image)&&failedDerivative!==image
+  const sizes=thumbnail
+    ?`(max-width: 699px) ${Math.ceil(100/thumbnailCount)}vw, (max-width: 1099px) ${Math.ceil(65/thumbnailCount)}vw, ${Math.ceil(650/thumbnailCount)}px`
+    :hero?'(min-width: 1100px) 650px, (min-width: 700px) 65vw, 100vw':'(min-width: 900px) 340px, 85vw'
+  return image&&image!==failedImage?<Image src={image} alt={thumbnail?'':story.imageAlt} fill unoptimized={!optimize} sizes={sizes} loading={hero||eager?'eager':'lazy'} className={story.format==='graphic'?styles.graphicArtwork:undefined} style={story.format==='graphic'?{objectFit:'contain',backgroundColor:'var(--soft)'}:undefined} onError={()=>optimize?setFailedDerivative(image):setFailedImage(image)}/>:<span className={styles.artworkFallback} aria-hidden='true'><CreataBrand/></span>
 }
 function Byline({story,locale}:{story:HomeStory;locale:Locale}){const t=copy[locale];return <div className={styles.byline}><span>{t.by} {story.authorId?<Link href={localePath(locale,`/authors/${story.authorId}`)}>{story.authorName||t.authorUnknown}</Link>:story.authorName||t.authorUnknown}</span><span>{story.readMinutes} {t.minRead}</span></div>}
 type SpotlightPreview={id:string;source:'pointer'|'keyboard'}
@@ -91,12 +97,12 @@ function Spotlight({stories,locale}:{stories:HomeStory[];locale:Locale}){
         onPointerEnter={event=>{if(event.pointerType==='mouse'&&window.matchMedia('(hover: hover) and (pointer: fine)').matches)previewStory(item.id,'pointer')}}
         onFocus={event=>{if(event.currentTarget.matches(':focus-visible'))previewStory(item.id,'keyboard')}}
         onClick={event=>selectStory(item.id,event.detail>0)}>
-        <span className={styles.thumbnail} aria-hidden='true'><StoryArtwork story={item} thumbnail/></span>
+        <span className={styles.thumbnail} aria-hidden='true'><StoryArtwork story={item} thumbnailCount={candidates.length}/></span>
         <span className={styles.thumbnailIndex} aria-hidden='true'>{String(index+1).padStart(2,'0')}</span>
       </button>)}</div>
     </div>}
     <div id={panelId} ref={panel} data-testid='home-spotlight-transition'>
-      {story&&<><Link href={localePath(locale,`/articles/${story.slug}`)} className={styles.leadImage} tabIndex={-1}><StoryArtwork key={story.id} story={story} hero/></Link>{story.imageCredit&&<p className={styles.credit}>{story.imageCredit}</p>}<Link className={styles.kicker} href={`${localePath(locale,'/latest')}?category=${encodeURIComponent(story.categoryId)}`}>{story.layer==='eco'?t.ecosystem:story.categoryName||t.world}</Link></>}
+      {story&&<><Link href={localePath(locale,`/articles/${story.slug}`)} className={styles.leadImage} aria-label={story.title} tabIndex={-1}><StoryArtwork key={story.id} story={story} hero/></Link>{story.imageCredit&&<p className={styles.credit}>{story.imageCredit}</p>}<Link className={styles.kicker} href={`${localePath(locale,'/latest')}?category=${encodeURIComponent(story.categoryId)}`}>{story.layer==='eco'?t.ecosystem:story.categoryName||t.world}</Link></>}
       <h1 id='home-spotlight-title'>{story?<Link href={localePath(locale,`/articles/${story.slug}`)}>{story.title}</Link>:t.tagline}</h1>
       <p className={styles.deck}>{story?.lead||t.intro}</p>
       {story&&<><Byline story={story} locale={locale}/><Link className={styles.readStory} href={localePath(locale,`/${story.canReadChart?'charts':'articles'}/${story.slug}`)}>{t.readStory}<ArrowRight size={16} aria-hidden='true'/></Link></>}
@@ -104,7 +110,7 @@ function Spotlight({stories,locale}:{stories:HomeStory[];locale:Locale}){
   </article>
 }
 function LatestRail({stories,locale}:{stories:HomeStory[];locale:Locale}){const t=copy[locale],text=homeCopy[locale];return <aside className={styles.latestRail} aria-labelledby='home-latest-heading' data-testid='home-latest'><h2 id='home-latest-heading'>{text.latest}</h2><ol>{stories.slice(0,8).map(story=><li key={story.id}><Link href={localePath(locale,`/articles/${story.slug}`)}>{story.title}</Link><p><time dateTime={story.publishedAt}>{formatDate(story.publishedAt,locale)}</time><span>{story.readMinutes} {t.minRead}</span></p></li>)}</ol><Link className={styles.allLatest} href={localePath(locale,'/latest')}>{t.allStories}<ArrowRight size={15}/></Link></aside>}
-function SecondaryStories({stories,locale}:{stories:HomeStory[];locale:Locale}){const t=copy[locale];return <aside className={styles.secondaryStories} aria-label={homeCopy[locale].more} data-testid='home-secondary'>{stories.map(story=><article key={story.id}><Link href={localePath(locale,`/articles/${story.slug}`)} className={styles.secondaryImage} tabIndex={-1}><StoryArtwork story={story}/></Link><span className={styles.kicker}>{story.categoryName||t.world}</span><h2><Link href={localePath(locale,`/articles/${story.slug}`)}>{story.title}</Link></h2><Byline story={story} locale={locale}/></article>)}</aside>}
+function SecondaryStories({stories,locale}:{stories:HomeStory[];locale:Locale}){const t=copy[locale];return <aside className={styles.secondaryStories} aria-label={homeCopy[locale].more} data-testid='home-secondary'>{stories.map(story=><article key={story.id}><Link href={localePath(locale,`/articles/${story.slug}`)} className={styles.secondaryImage} aria-label={story.title} tabIndex={-1}><StoryArtwork story={story}/></Link><span className={styles.kicker}>{story.categoryName||t.world}</span><h2><Link href={localePath(locale,`/articles/${story.slug}`)}>{story.title}</Link></h2><Byline story={story} locale={locale}/></article>)}</aside>}
 function PosterCard({story,featured=false,locale}:{story:HomeStory;featured?:boolean;locale:Locale}){
   const t=copy[locale]
   return <article className={styles.poster}><Link href={localePath(locale,`/articles/${story.slug}`)} className={styles.posterLink}>

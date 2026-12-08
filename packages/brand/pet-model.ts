@@ -14,9 +14,9 @@ export type PetActivity = { kind: 'walk'; target: PetPosition; duration: number 
   { kind: 'groom' | 'stretch' | 'sleep' | 'curious' | 'play'; duration: number }
 export type PetPreferences = { hidden: boolean; paused: boolean }
 
-export function petBounds(width: number, height: number, bottomInset: number): PetBounds {
+export function petBounds(width: number, height: number, bottomInset: number, topInset = 0): PetBounds {
   const minX = Math.min(MARGIN, Math.max(0, width - PET_SIZE))
-  const minY = Math.min(MARGIN, Math.max(0, height - PET_SIZE))
+  const minY = Math.min(MARGIN + Math.max(0, topInset), Math.max(0, height - PET_SIZE - bottomInset))
   return {
     minX, minY,
     maxX: Math.max(minX, width - PET_SIZE - MARGIN),

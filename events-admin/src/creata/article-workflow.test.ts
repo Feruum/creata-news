@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { articleWorkspaceActions, automaticTranslationSource, currentDraftJob, isTranslationRevision, saveForReview, serverRevisionChanged } from './article-workflow'
+import { articleWorkspaceActions, automaticTranslationSource, currentDraftJob, isTranslationRevision, missingArticleTranslations, saveForReview, serverRevisionChanged } from './article-workflow'
 import type { Article, Job, User } from './types'
 
 const author = { id: 'owner', roles: ['author'], verticals: [] } as unknown as User
@@ -122,4 +122,13 @@ test('P0 only offers approve and publish to chief editors',()=>{
  expect(articleWorkspaceActions(editor,review,false,false,false,true).primary).not.toBe('approve')
  expect(articleWorkspaceActions(editor,{...article,status:'approved',approvedRevision:4},false,false,false,true).secondary).not.toContain('publish')
  expect(articleWorkspaceActions(chief,review,false,false,false,true).primary).toBe('approve')
+})
+
+test('readiness checks literal title and body for each locale without optional fields or fallbacks', () => {
+  const draft = { title: { ru: 'Заголовок', kk: ' ', en: '' }, body: { ru: '', kk: 'Мәтін', en: '\n' } }
+  expect(missingArticleTranslations(draft)).toEqual([
+    { language: 'ru', fields: ['body'] }, { language: 'kk', fields: ['title'] }, { language: 'en', fields: ['title', 'body'] },
+  ])
+  expect(missingArticleTranslations({ title: { ru: '', kk: '', en: '' }, body: { ru: '', kk: '', en: '' } })).toHaveLength(3)
+  expect(missingArticleTranslations({ title: { ru: 'Title', kk: 'Title', en: 'Title' }, body: { ru: 'Body', kk: 'Body', en: 'Body' } })).toEqual([])
 })

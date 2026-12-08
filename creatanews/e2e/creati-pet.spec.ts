@@ -1,9 +1,46 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+const dock = (page: Page) => page.locator('[data-testid="creati-dock"]:visible').first()
+async function openPlay(page: Page) {
+  await expect(dock(page)).toBeVisible()
+  await dock(page).click()
+  await expect(page.getByTestId('creati-play-dialog')).toBeVisible()
+}
+
+test('Creati stays docked by default, isolates opt-in play and returns focus to browsing on a phone', async ({ page }) => {
+  await page.setViewportSize({width: 390, height: 844})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('/ru', {waitUntil:'domcontentloaded'})
+  await expect(dock(page)).toBeVisible()
+  await expect(page.getByTestId('creati-cat')).toHaveCount(0)
+  const headline=page.locator('#home-spotlight-title a')
+  await expect(headline).toBeVisible()
+  await headline.scrollIntoViewIfNeeded()
+  expect(await headline.evaluate(el => Array.from(el.getClientRects()).filter(r=>r.width>2&&r.height>2)
+    .every(r=>[.25,.5,.75].every(x=>el.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height/2)))))).toBe(true)
+  await openPlay(page)
+  await expect(page.getByTestId('creati-cat')).toBeVisible()
+  expect(await page.getByTestId('creati-play-dialog').evaluate(el=>el.matches(':modal'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('creati-play-dialog')).toHaveCount(0)
+  await expect(dock(page)).toBeFocused()
+  await openPlay(page)
+  const headlineBox=(await headline.boundingBox())!
+  // Clicking a task position while the explicitly separate play area is open
+  // dismisses the playground, never activates the underlying link.
+  await page.mouse.click(headlineBox.x+headlineBox.width*.25,headlineBox.y+headlineBox.height*.25)
+  await expect(page.getByTestId('creati-play-dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/ru$/)
+  await headline.click()
+  await expect(page).toHaveURL(/\/ru\/articles\//)
+  await expect(page.getByTestId('creati-cat')).toHaveCount(0)
+})
 
 test('Creati moves, reacts, can be carried, paused, hidden and restored on the public site', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/ru', { waitUntil: 'domcontentloaded' })
+  await openPlay(page)
   const pet = page.getByTestId('creati-pet')
   const cat = page.getByTestId('creati-cat')
   await expect(pet).toBeVisible()
@@ -44,6 +81,7 @@ test('Creati fits a phone and respects reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/en', { waitUntil: 'domcontentloaded' })
+  await openPlay(page)
   const cat = page.getByTestId('creati-cat')
   await expect(cat).toBeVisible()
   const initial = (await cat.boundingBox())!
@@ -66,6 +104,7 @@ test('Creati follows a touch drag without scrolling the page', async ({ browser,
   try {
     const page = await context.newPage()
     await page.goto('/ru', { waitUntil: 'domcontentloaded' })
+    await openPlay(page)
     const cat = page.getByTestId('creati-cat')
     await expect(cat).toBeVisible()
     const box = (await cat.boundingBox())!
@@ -86,6 +125,7 @@ test('shaking a held Creati swings the sprite and changes its reaction without l
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/ru', { waitUntil: 'domcontentloaded' })
+  await openPlay(page)
   const cat = page.getByTestId('creati-cat')
   await expect(cat).toBeVisible()
   const box = (await cat.boundingBox())!

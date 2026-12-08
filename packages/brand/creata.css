@@ -1,8 +1,9 @@
 @import './foundation.css';
-/* Shared, self-hosted Creata typography. Inter covers RU / ҚАЗ / EN.
+/* Shared, self-hosted Creata typography. The WOFF2 files are losslessly encoded
+   from the adjacent variable TTF sources. Inter covers RU / ҚАЗ / EN.
    Archivo supplies Latin display glyphs; Inter completes Cyrillic headings. */
-@font-face{font-family:Inter;src:url('./assets/inter-variable.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:swap}
-@font-face{font-family:Archivo;src:url('./assets/archivo-variable.ttf') format('truetype');font-weight:100 900;font-stretch:62% 125%;font-style:normal;font-display:swap}
+@font-face{font-family:Inter;src:url('./assets/inter-variable.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:Archivo;src:url('./assets/archivo-variable.woff2') format('woff2');font-weight:100 900;font-stretch:62% 125%;font-style:normal;font-display:swap}
 
 :root{
   --creata-font:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;

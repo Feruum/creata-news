@@ -11,6 +11,15 @@ test('locale routing rejects unknown codes and retains deep links when switching
   expect(switchLocale('/ru/articles/story', 'en')).toBe('/en/articles/story')
   expect(switchLocale('/profile', 'kk')).toBe('/kk/profile')
 })
+test('locale switching retains the encoded route, repeated filters, pagination and fragment verbatim', () => {
+  expect(switchLocale('/ru/latest?region=UZ&region=KZ&q=AI%20%2B%20EDU&page=2#main-content', 'en'))
+    .toBe('/en/latest?region=UZ&region=KZ&q=AI%20%2B%20EDU&page=2#main-content')
+  expect(switchLocale('/en/articles/%D0%B0%D2%9B%D2%9B%D1%83#article-sources', 'kk'))
+    .toBe('/kk/articles/%D0%B0%D2%9B%D2%9B%D1%83#article-sources')
+  expect(switchLocale('/ru?next=https%3A%2F%2Fexample.org', 'kk'))
+    .toBe('/kk?next=https%3A%2F%2Fexample.org')
+  expect(switchLocale('//example.org/ru', 'en').startsWith('/en/')).toBe(true)
+})
 test('missing translations remain visibly unavailable instead of silently changing language', () => {
   expect(localize({ru: 'Русский', kk: '', en: 'English'}, 'kk')).toBe('')
 })

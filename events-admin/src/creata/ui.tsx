@@ -20,13 +20,13 @@ export function Loading() { const { t } = useAdmin(); return <div className='loa
 export function ErrorPanel({ error, retry }: { error: unknown; retry?: () => void }) { const { t } = useAdmin(); const detail = error instanceof ApiError ? error.status === 409 ? t('conflict') : error.status === 403 ? t('forbidden') : error.status===507?error.message:error.status >= 500 ? t('unavailable') : error.message : error instanceof Error ? error.message : t('mutationError'); return <div className='error-panel' role='alert'><AlertCircle size={20}/><div><strong>{t('loadError')}</strong><p>{detail}</p>{retry && <Button variant='secondary' onClick={retry}><RefreshCw size={14}/>{t('retry')}</Button>}</div></div> }
 export function Badge({ status }: { status: string }) { const { t } = useAdmin(); return <span className={`badge ${status}`}>{hasCopy(status) ? t(status) : status}</span> }
 export function LocaleTabs({ value, onChange }: { value: Locale; onChange: (locale: Locale) => void }) { const { t } = useAdmin(); return <div className='locale-tabs' role='group' aria-label={t('language')}>{(['ru', 'kk', 'en'] as Locale[]).map(l => <button key={l} type='button' aria-pressed={l === value} onClick={() => onChange(l)}>{l === 'kk' ? 'ҚАЗ' : l.toUpperCase()}</button>)}</div> }
-export function Modal({ title, children, onClose, wide = false, disablePointerDismissal = false, open = true, keepMounted = false, closeDisabled = false, className = '' }: {
+export function Modal({ title, children, onClose, wide = false, disablePointerDismissal = false, open = true, keepMounted = false, closeDisabled = false, fixedActions = false, className = '' }: {
   title: string; children: ReactNode; onClose: () => void; wide?: boolean; disablePointerDismissal?: boolean
-  open?: boolean; keepMounted?: boolean; closeDisabled?: boolean; className?: string
+  open?: boolean; keepMounted?: boolean; closeDisabled?: boolean; fixedActions?: boolean; className?: string
 }) {
   const { t } = useAdmin()
   const close = () => { if (!closeDisabled) onClose() }
-  return <Dialog open={open} disablePointerDismissal={disablePointerDismissal} onOpenChange={next=>{if(!next)close()}}><DialogContent keepMounted={keepMounted} showCloseButton={false} aria-describedby={undefined} className={`modal ${wide?'wide':''} ${className}`}><div className='modal-inner'><header><DialogTitle>{title}</DialogTitle><ExistingButton variant='ghost' size='icon-sm' type='button' disabled={closeDisabled} onClick={close} aria-label={t('close')}><X size={20}/></ExistingButton></header>{children}</div></DialogContent></Dialog>
+  return <Dialog open={open} disablePointerDismissal={disablePointerDismissal} onOpenChange={next=>{if(!next)close()}}><DialogContent keepMounted={keepMounted} showCloseButton={false} aria-describedby={undefined} className={`modal ${wide?'wide':''} ${fixedActions?'modal--fixed-actions':''} ${className}`}><div className='modal-inner'><header><DialogTitle>{title}</DialogTitle><ExistingButton variant='ghost' size='icon-sm' type='button' disabled={closeDisabled} onClick={close} aria-label={t('close')}><X size={20}/></ExistingButton></header>{children}</div></DialogContent></Dialog>
 }
 export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   let safe = false

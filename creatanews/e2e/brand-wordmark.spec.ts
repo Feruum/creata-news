@@ -32,9 +32,22 @@ test('reference wordmark fits homepage and internal headers in all locales',asyn
    expect(await logo.locator('.creata-logo-news').evaluate(node=>getComputedStyle(node).fill)).toBe('rgb(75, 68, 246)')
    for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:1000})
+    // Measure the responsive breakpoint after its media queries and fonts
+    // have settled, not during the previous viewport's layout frame.
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+    await page.evaluate(()=>document.fonts.ready)
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
-    const positions=await page.locator('.site-header').evaluate(header=>({logo:header.querySelector('.brand-link')!.getBoundingClientRect().right,controls:header.querySelector('.header-controls')!.getBoundingClientRect().left}))
-    expect(positions.logo).toBeLessThanOrEqual(positions.controls-2)
+    const positions=await page.locator('.site-header').evaluate(header=>{
+     const logo=header.querySelector('.brand-link')!.getBoundingClientRect(),controls=header.querySelector('.header-controls')!.getBoundingClientRect()
+     return {logo:logo.toJSON(),controls:controls.toJSON(),width:innerWidth}
+    })
+    // Classic desktop puts the masthead below utilities; the narrow V2
+    // header may put controls below its brand. Any of the four separating
+    // rectangle edges must leave the same 2px minimum clearance.
+    const {logo,controls}=positions
+    expect(logo.right<=controls.left-2||controls.right<=logo.left-2||logo.bottom<=controls.top-2||controls.bottom<=logo.top-2,`${locale}${route} at ${width}`).toBe(true)
+    expect(positions.logo.left).toBeGreaterThanOrEqual(0)
+    expect(positions.controls.right).toBeLessThanOrEqual(positions.width+1)
    }
   }
  }
@@ -43,7 +56,9 @@ test('reference wordmark fits homepage and internal headers in all locales',asyn
  await page.locator('.site-header .original-menu-trigger').click()
  await assertWordmark(page.locator('.menu-preferences .creata-wordmark'))
  await page.locator('.home-menu-popular > summary').click()
- await assertWordmark(page.locator('.home-menu-popular .creata-wordmark'))
+ // Popular stories can contain additional brand artwork in coverless cards;
+ // this check targets the section's separate decorative signature.
+ await assertWordmark(page.locator('.home-menu-popular [data-component="creata-popular"] > div:first-child .creata-wordmark'))
  expect(errors).toEqual([])
 })
 

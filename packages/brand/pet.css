@@ -1,4 +1,75 @@
-/* Transparent character and held-pose atlases shared by the public and admin apps. */
+/* Docked during work; the opted-in play area owns the floating character. */
+.creati-dock {
+  appearance: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--creata-border, #dddde5);
+  border-radius: 999px;
+  background: var(--creata-panel, #fff);
+  color: var(--creata-text, #18171b);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.creati-dock:hover { background: var(--creata-soft, #ecebff); }
+.creati-dock .creati-sprite { inset: 5px; filter: none; }
+.creati-dock:focus-visible,
+.creati-play-return:focus-visible {
+  outline: 2px solid var(--creata-accent, #4b44f6);
+  outline-offset: 2px;
+}
+
+.creati-play-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--creata-text, #18171b);
+}
+.creati-play-dialog::backdrop { background: #15151838; }
+.creati-play-toolbar {
+  position: absolute;
+  z-index: 40;
+  top: max(8px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  min-height: 52px;
+  margin-inline: auto;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--creata-border, #dddde5);
+  border-radius: 12px;
+  background: var(--creata-panel, #fff);
+  font: 600 13px/1.35 system-ui, sans-serif;
+}
+.creati-play-return {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--creata-border, #dddde5);
+  border-radius: 8px;
+  background: var(--creata-soft, #ecebff);
+  color: var(--creata-text, #18171b);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Transparent character and held-pose atlases shared by the apps. */
 .creati-pet {
   position: fixed;
   z-index: 35;
@@ -14,18 +85,8 @@
 }
 
 .creati-pet[data-ready="false"] { visibility: hidden; }
-.creati-pet[data-hidden="true"] {
-  top: auto;
-  left: auto;
-  bottom: 12px;
-  right: 12px;
-  width: 44px;
-  height: 44px;
-  transform: none !important;
-}
 
-.creati-cat,
-.creati-restore {
+.creati-cat {
   appearance: none;
   position: relative;
   display: block;
@@ -42,7 +103,7 @@
 
 .creati-cat { cursor: grab; }
 .creati-pet[data-held="true"] .creati-cat { cursor: grabbing; }
-.creati-cat:focus-visible, .creati-restore:focus-visible, .creati-options:focus-visible, .creati-menu button:focus-visible {
+.creati-cat:focus-visible, .creati-options:focus-visible, .creati-menu button:focus-visible {
   outline: 2px solid var(--creata-accent, #4b44f6);
   outline-offset: 2px;
 }
@@ -80,12 +141,6 @@
 }
 .creati-sprite[data-facing="right"] { transform: scaleX(-1); }
 .creati-cat[data-pose="run"] .creati-sprite { translate: 0 -4px; }
-.creati-restore {
-  cursor: pointer;
-  background: var(--creata-panel, #fff);
-  box-shadow: 0 1px 9px #18171b16;
-  border: 1px solid var(--creata-border, #dddde5);
-}
 .creati-options {
   position: absolute;
   top: -2px;
@@ -144,9 +199,6 @@
 }
 .creati-menu button:hover, .creati-menu button:focus-visible { background: var(--creata-soft, #ecebff); }
 
-@media (max-width: 899px) {
-  .creati-pet[data-public="true"][data-hidden="true"] { bottom: 100px; }
-}
 @media (hover: none), (pointer: coarse) {
   .creati-options {
     width: 32px;

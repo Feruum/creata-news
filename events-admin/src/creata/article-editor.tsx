@@ -1,3 +1,4 @@
+import { CategorySelectOptions } from './category-checks'
 import { ReleaseKindField } from './release-kind-field'
 import { PublicationPostizOptions, PostizDeliveries } from './postiz'
 import type { schemas } from '@creata/contracts'
@@ -8,9 +9,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, articlePhotoLayout, storyDevelopmentVisible } from '@creata/contracts'
 import { ArrowLeft, ChevronDown, Clock3, ExternalLink as ExternalIcon, Save } from 'lucide-react'
 import { useAdmin, useCategories, useStaff } from './hooks'
-import { articleFields, canPublishArticle, csv, emptyText, localized } from './domain'
-import { Badge, Button, ErrorPanel, Field, Loading, LocaleTabs, Modal, PageHead, SavedIndicator } from './ui'
-import { formatDate, locales, type CopyKey } from './i18n'
+import { articleFields, canApproveArticle, canPublishArticle, csv, emptyText, localized } from './domain'
+import { Badge, Button, ErrorPanel, ExternalLink, Field, Loading, LocaleTabs, Modal, PageHead, SavedIndicator } from './ui'
+import { formatDate, type CopyKey } from './i18n'
 import type { Article, ArticleAction, Author, Job, List, Locale, Media, Revision } from './types'
 import { ArticleResearch } from './pipeline-progress'
 import { VisualArticleFields } from './visual-article-fields'
@@ -22,9 +23,10 @@ import { ArticleStoryFields } from './article-story-fields'
 import { ArticleFollowUp } from './article-follow-up'
 import { articleFollowUpKey, storyFollowUpsKey } from './story-follow-up'
 import { revisionFields, revisionLines, type RevisionField, type RevisionLine } from './revision-comparison'
-import { articleTranslationDelay, articleWorkspaceActions, automaticTranslationSource, currentDraftJob, isTranslationRevision, saveForReview, serverRevisionChanged, type EditableArticle } from './article-workflow'
+import { articleTranslationDelay, articleWorkspaceActions, automaticTranslationSource, currentDraftJob, isTranslationRevision, missingArticleTranslations, saveForReview, serverRevisionChanged, type EditableArticle } from './article-workflow'
 import { articleAutosaveDelay, canAutosaveDraft, mergeAutosaveArticle } from './article-autosave'
 import './article-workspace.css'
+import './workflow-recovery.css'
 
 const editorTabs = [
  { id: 'sources', label: 'facts', mobileOnly: true },
@@ -121,6 +123,7 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const [reloadError,setReloadError]=useState<unknown>(null),[reloading,setReloading]=useState(false)
  const [media,setMedia]=useState<Media>(article.media||{url:'',caption:'',credit:'',rights:''})
  const mediaPanel=useRef<HTMLElement>(null)
+ const editorMain=useRef<HTMLElement>(null)
  const { cover } = articlePhotoLayout({ media, photos: article.photos })
  const draftFingerprint=JSON.stringify(articleFields(article))
  const dirty=draftFingerprint!==JSON.stringify(articleFields(initial))
@@ -138,9 +141,7 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const [releaseKind,setReleaseKind]=useState('')
  const releaseChoice=Boolean(session?.capabilities?.p0ReleaseMode)&&(action==='unpublish'||((action==='publish'||action==='schedule')&&!!initial.publishedRevision&&initial.publishedRevision!==initial.revision))
  const workflow=articleWorkspaceActions(user,initial,dirty,processing,manualTakeover,Boolean(session?.capabilities?.p0ReleaseMode))
- const missingTranslations=locales.map(language=>({
-   language, fields:(['title','body'] as const).filter(field=>!article[field]?.[language]?.trim()),
- })).filter(item=>item.fields.length)
+ const missingTranslations=missingArticleTranslations(article)
  const applySaved=(saved:EditableArticle)=>{
    setInitial(saved);setArticle(structuredClone(saved));setMedia(saved.media||{url:'',caption:'',credit:'',rights:''});setManualTakeover(false);setConfirmTakeover(false)
  }
@@ -208,8 +209,8 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const translating=translation.isPending||translationWork
  const translationNotice:CopyKey|undefined=translationJob?.requiresAIReconciliation?'articleTranslationReconciliation':translationJob?.status==='not_configured'?'articleTranslationNotConfigured':translationJob?.status==='failed'||translationJob?.status==='cancelled'||translation.isError&&translation.variables?.baseArticle.revision===initial.revision?'articleTranslationFailed':undefined
  const visibleTranslationNotice=translating?undefined:translationNotice
- const missingManualTranslations=!translationAvailable&&missingTranslations.length>0
- const canAutoTranslate=translationAvailable&&autosaveEligible&&!!translationSource&&!dirty&&!pending&&!serverChanged&&!conflict&&!aiBusy&&!action&&navigation.status!=='blocked'&&!updateDateMissing&&(!translationJob||translationJob.status==='not_configured')&&!translationJob?.requiresAIReconciliation
+ const missingManualTranslations=canEdit&&!translationAvailable&&missingTranslations.length>0
+ const canAutoTranslate=translationAvailable&&autosaveEligible&&!!translationSource&&!dirty&&!pending&&!serverChanged&&!conflict&&!aiBusy&&!action&&navigation.status!=='blocked'&&!updateDateMissing&&!translationJob
  const attemptedTranslations=useRef(new Set<number>())
  useEffect(()=>{
    if(!canAutoTranslate||!translationSource||attemptedTranslations.current.has(initial.revision))return
@@ -241,6 +242,22 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const primary=workflow.primary
  const actionLabel=(value:ArticleAction)=>t(value==='rework'?'requestRework':value)
  const translationRequired=(value:ArticleAction)=>missingTranslations.length>0&&['approve','publish','schedule'].includes(value)
+ const publicationMissing=workflow.secondary.some(translationRequired)||(
+   missingTranslations.length>0&&canEdit&&canApproveArticle(user,initial,Boolean(session?.capabilities?.p0ReleaseMode))&&
+   (dirty||processing||primary==='approve'||primary==='publish')
+ )
+ const showMissingTranslations=publicationMissing||missingManualTranslations||!!visibleTranslationNotice&&missingTranslations.length>0
+ const readinessId='article-publication-readiness'
+ const jumpToTranslation=(item:typeof missingTranslations[number])=>{
+   setTab('text');setLang(item.language)
+   window.requestAnimationFrame(()=>{
+     const root=editorMain.current
+     const target=Array.from(root?.querySelectorAll<HTMLElement>('textarea, input')??[]).find(control=>control.getAttribute('aria-label')===t(item.fields[0])&&!control.matches(':disabled'))
+       ??root?.querySelector<HTMLElement>('.locale-tabs [aria-pressed="true"]')
+     target?.focus()
+     target?.scrollIntoView({block:'nearest'})
+   })
+ }
  const beginAction=(value:ArticleAction)=>{
    if(blocked||dirty||translationRequired(value))return
    act.reset();save.reset();translation.reset();setSubmitError(null);setAction(value);setReleaseKind('');setNote('');setSchedule('');setPostizTargets(initial.status==='scheduled'?undefined:[]);setMoreActions(false)
@@ -271,47 +288,53 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
    refreshedJobs.current.add(currentJob.id)
    void reload().catch(setReloadError)
  },[currentJob?.id,currentJob?.status,reload])
- const guidance:CopyKey|undefined=conflict||serverChanged?'conflict':processing&&manualTakeover?'articleManualEditing':processingUnknown&&!translationJob?'articleProcessingCheck':processing?'articleProcessing':dirty?(primary==='saveAndSubmit'?'articleUnsaved':'articleSaveBeforeApproval'):translating?undefined:primary==='submit'?'articleReadyForReview':primary==='approve'?(translationRequired('approve')?(translationAvailable?undefined:'completeTranslations'):'articleReadyForApproval'):primary==='publish'?'articleAwaitingPublication':initial.status==='published'?'articleCurrentPublished':initial.status==='review'||initial.status==='approved'||initial.status==='scheduled'?'articleAwaitingReview':'articleReadOnly'
+ const guidance:CopyKey|undefined=conflict||serverChanged?'conflict':processing&&manualTakeover?'articleManualEditing':processingUnknown&&!translationJob?'articleProcessingCheck':processing?'articleProcessing':dirty?(primary==='saveAndSubmit'?'articleUnsaved':'articleSaveBeforeApproval'):translating?undefined:primary==='submit'?'articleReadyForReview':primary==='approve'?(translationRequired('approve')?undefined:'articleReadyForApproval'):primary==='publish'?(translationRequired('publish')?undefined:'articleAwaitingPublication'):initial.status==='published'?'articleCurrentPublished':initial.status==='review'||initial.status==='approved'||initial.status==='scheduled'?'articleAwaitingReview':'articleReadOnly'
  const autosaveNeedsAttention=autosaveState==='error'||autosaveState==='conflict'
  const showSavedIndicator=!embedded&&save.isSuccess&&!dirty&&submitError==null
- const showStatus=!!guidance||autosaveNeedsAttention||updateDateMissing||showSavedIndicator
- const showCompactStatus=autosaveNeedsAttention||updateDateMissing||guidance==='conflict'||guidance==='articleManualEditing'||guidance==='articleProcessing'||guidance==='articleProcessingCheck'
+ const showStatus=publicationMissing||!!guidance||autosaveNeedsAttention||updateDateMissing||showSavedIndicator
+ const showCompactStatus=publicationMissing||autosaveNeedsAttention||updateDateMissing||guidance==='conflict'||guidance==='articleManualEditing'||guidance==='articleProcessing'||guidance==='articleProcessingCheck'
  const backLabel=t(embedded?'articleWorkspaceBackToday':'back')
  const backLink=<Link to={backTo} search={backSearch} className='back-link' aria-label={backLabel} title={backLabel}><ArrowLeft size={15}/><span>{backLabel}</span></Link>
  const compactTabs={ru:{sources:'Источники',text:'Текст',media:'Медиа и настройки',story:t('storyDevelopment')},kk:{sources:'Дереккөздер',text:'Мәтін',media:'Медиа және баптаулар',story:t('storyDevelopment')},en:{sources:'Sources',text:'Copy',media:'Media & settings',story:t('storyDevelopment')}}[locale]
  const revisionLabel=`${t('revision')} ${initial.revision} · ${formatDate(initial.updatedAt,locale,true)}`
+ const readiness=(showMissingTranslations||visibleTranslationNotice)&&<section id={readinessId} className='article-readiness' aria-label={t('publicationReadiness')}>
+   {showMissingTranslations&&<><p>{t('completeTranslations')}</p>
+    <ul>{missingTranslations.map(item=>{
+      const languageLabel=item.language==='kk'?'ҚАЗ':item.language.toUpperCase()
+      const missingFields=item.fields.map(field=>t(field)).join(', ')
+      return <li key={item.language}>
+        <Button type='button' variant='ghost' className='small' aria-label={`${languageLabel} · ${missingFields}`} onClick={()=>jumpToTranslation(item)}>{languageLabel}</Button>
+        <span>{missingFields}</span>
+      </li>
+    })}</ul></>}
+   {visibleTranslationNotice&&<div className='article-translation-recovery'>
+     <small className='article-translation-notice' role='status'>{t(visibleTranslationNotice)} {t('articleTranslationManual')}</small>
+     {user.roles.includes('admin')
+       ? <ExternalLink href={applicationUrls.hermes+(visibleTranslationNotice==='articleTranslationNotConfigured'?'/ai':'/jobs')}>{t(visibleTranslationNotice==='articleTranslationNotConfigured'?'ai':'jobs')}</ExternalLink>
+       : <small>{t('articleTranslationAskAdmin')}</small>}
+   </div>}
+ </section>
  const headerActions=<><Badge status={initial.status}/><Button variant='secondary' className='article-version-action' aria-label={t('revisions')} title={t('revisions')} onClick={()=>setHistory(true)}><Clock3 size={15}/><span>{t('revisions')}</span></Button><a className='button secondary article-version-action' aria-label={t('savedStaffPreview')} title={t('savedStaffPreview')} target='_blank' rel='noopener noreferrer' href={`${applicationUrls.web}/${lang}/preview/${encodeURIComponent(article.id)}`}><ExternalIcon size={14}/><span>{t('savedStaffPreview')}</span></a></>
  return <>{embedded?<header className='article-workspace-compact-head'>{backLink}<small className='muted'>{revisionLabel}</small><div className='page-actions'>{headerActions}</div></header>:<>{backLink}<PageHead title={localized(initial.title,locale)||t('untitled')} description={revisionLabel} action={headerActions}/></>}
  {submitError!=null&&<p role='status' className='callout section-spacing'>{t('articleSavedSubmitFailed')}</p>}
  {failure!=null&&<ErrorPanel error={failure}/>} {(conflict||(serverChanged&&(dirty||action)))&&<div className='callout section-spacing'><p>{t('conflict')}</p><Button className='small' variant='secondary' disabled={pending} onClick={()=>void reloadSaved()}>{t('reload')}</Button></div>}
  <div className='editor-tabs segment'>{editorTabs.filter(item=>storyDevelopmentVisible||item.id!=='story').map(item=><button key={item.id} type='button' data-mobile-only={'mobileOnly' in item}
    className={tab===item.id?'active':''} aria-label={t(item.label)} aria-pressed={tab===item.id} onClick={()=>setTab(item.id)}>{embedded?compactTabs[item.id]:t(item.label)}</button>)}</div>
+ {tab!=='text'&&readiness}
  <div className='editor-grid' data-live-preview={splitPreview}>
  <aside className='editor-side' data-visible={tab==='sources'}>
    <ArticleSources sources={article.sources ?? []} disabled={editDisabled} onChange={sources=>update('sources',sources)}/>
    <ArticleReviewNotes notes={article.reviewNotes} locale={locale} ecosystem={article.layer==='eco'}/>
    <ArticleResearch articleId={article.id} opportunityIds={article.opportunityIds} researchBrief={article.researchBrief}/>
  </aside>
- <section className='panel editor-main' data-visible={tab==='text'||storyTab}>
+ <section ref={editorMain} className='panel editor-main' data-visible={tab==='text'||storyTab}>
    <header className='article-editor-toolbar'>
      <h2>{t(storyTab?'storyDevelopment':'body')}</h2>
      <LocaleTabs value={lang} onChange={setLang}/>
      <Button type='button' variant='secondary' className='small' aria-expanded={livePreview}
        aria-controls={livePreview?'article-live-preview':undefined} onClick={togglePreview}>{t('livePreview')}</Button>
    </header>
-   {!storyTab&&(missingManualTranslations||visibleTranslationNotice)&&<section className='article-readiness' aria-label={t('publicationReadiness')}>
-     {missingManualTranslations&&<><p>{t('completeTranslations')}</p>
-     <ul>{missingTranslations.map(({language,fields})=>{
-       const languageLabel=language==='kk'?'ҚАЗ':language.toUpperCase()
-       const missingFields=fields.map(field=>t(field)).join(', ')
-       return <li key={language}>
-         <Button type='button' variant='ghost' className='small' aria-label={`${languageLabel} · ${missingFields}`}
-           onClick={()=>setLang(language)}>{languageLabel}</Button>
-         <span>{missingFields}</span>
-       </li>
-     })}</ul></>}
-     {visibleTranslationNotice&&<small role='status' className='article-translation-notice'>{t(visibleTranslationNotice)}</small>}
-   </section>}
+   {tab==='text'&&readiness}
    <div className={splitPreview?'article-editor-split':undefined}>
      {storyTab ? <div className='form-stack'>
        {canPublishArticle(user, initial) && <ArticleFollowUp article={initial} disabled={pending}/>}
@@ -329,7 +352,7 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  <aside ref={mediaPanel} className='editor-side editor-media' data-visible={tab==='media'}><section className='panel'><h2>{t('media')}</h2><ArticleCoverPreview media={media} photo={cover} language={locale}/><div className='form-stack'><Field label={t('credit')}><input disabled={editDisabled} value={media.credit} onChange={e=>{const next={...media,credit:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('rights')} hint={t('rightsHint')}><input disabled={editDisabled} value={media.rights} onChange={e=>{const next={...media,rights:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('caption')}><input disabled={editDisabled} value={media.caption} onChange={e=>{const next={...media,caption:e.target.value};setMedia(next);if(media.url)update('media',next)}}/></Field><Field label={t('upload')} hint={t('uploadHint')}><input className='upload-input' type='file' accept='image/jpeg,image/png,image/webp,image/gif' disabled={editDisabled||!media.credit.trim()||!media.rights.trim()||upload.isPending} onChange={e=>{const file=e.target.files?.[0];if(file)upload.mutate(file)}}/></Field>{upload.error&&<ErrorPanel error={upload.error}/>}</div></section>
  <ArticlePhotosPanel photos={article.photos ?? []} cover={cover} language={locale}
    disabled={editDisabled} onChange={photos=>update('photos',photos)}/>
- <section className='panel'><h2>{t('settings')}</h2><div className='form-stack'><Field label={t('layer')}><select disabled={editDisabled} value={article.layer} onChange={e=>update('layer',e.target.value)}><option value='world'>{t('world')}</option><option value='eco'>{t('eco')}</option></select></Field><Field label={t('topic')}><select disabled={editDisabled} value={article.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option>{categories.data?.items.map(c=><option key={c.id} value={c.id}>{localized(c.name,locale)}</option>)}</select></Field><Field label={t('author')}><select disabled={editDisabled} value={article.authorId} onChange={e=>update('authorId',e.target.value)}><option value=''>{t('select')}</option>{authors.data?.items.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field><Field label={t('editor')}><select disabled={editDisabled} value={(article as Article&{editorId?:string}).editorId||''} onChange={e=>update('editorId',e.target.value)}><option value=''>{t('select')}</option>{staff.data?.items.filter(u=>u.roles.includes('chief_editor')||(u.roles.includes('editor')&&u.verticals.includes(article.categoryId))).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></Field><Field label={t('region')}><input disabled={editDisabled} value={article.region} onChange={e=>update('region',e.target.value)}/></Field><Field label={t('tags')}><input disabled={editDisabled} value={article.tags?.join(', ')||''} onChange={e=>update('tags',csv(e.target.value))}/></Field><Field label={t('slug')} hint={initial.storySlug?t('storySlugLocked'):undefined}><input disabled={editDisabled||!!initial.storySlug} value={article.slug} onChange={e=>update('slug',e.target.value)}/></Field></div></section></aside></div>
+ <section className='panel'><h2>{t('settings')}</h2><div className='form-stack'><Field label={t('layer')}><select disabled={editDisabled} value={article.layer} onChange={e=>update('layer',e.target.value)}><option value='world'>{t('world')}</option><option value='eco'>{t('eco')}</option></select></Field><Field label={t('topic')}><select disabled={editDisabled} value={article.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option><CategorySelectOptions items={categories.data?.items??[]}/></select></Field><Field label={t('author')}><select disabled={editDisabled} value={article.authorId} onChange={e=>update('authorId',e.target.value)}><option value=''>{t('select')}</option>{authors.data?.items.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field><Field label={t('editor')}><select disabled={editDisabled} value={(article as Article&{editorId?:string}).editorId||''} onChange={e=>update('editorId',e.target.value)}><option value=''>{t('select')}</option>{staff.data?.items.filter(u=>u.roles.includes('chief_editor')||(u.roles.includes('editor')&&u.verticals.includes(article.categoryId))).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></Field><Field label={t('region')}><input disabled={editDisabled} value={article.region} onChange={e=>update('region',e.target.value)}/></Field><Field label={t('tags')}><input disabled={editDisabled} value={article.tags?.join(', ')||''} onChange={e=>update('tags',csv(e.target.value))}/></Field><Field label={t('slug')} hint={initial.storySlug?t('storySlugLocked'):undefined}><input disabled={editDisabled||!!initial.storySlug} value={article.slug} onChange={e=>update('slug',e.target.value)}/></Field></div></section></aside></div>
  {(canEdit||user.roles.includes('admin'))&&<PostizDeliveries articleId={initial.id}/>}
  <footer className='editor-controls article-workspace-controls'>
    <div className='article-workspace-status' data-guidance={guidance} data-compact-status={showCompactStatus} hidden={!showStatus}>
@@ -340,6 +363,9 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
      </small>
      {updateDateMissing&&<small id='story-update-date-required' className='muted'>{t('storyUpdateDateRequired')}</small>}
      {showSavedIndicator&&<SavedIndicator/>}
+     {publicationMissing&&<button type='button' className='text-button article-readiness-jump' onClick={()=>jumpToTranslation(missingTranslations[0])}>
+       {t('completeTranslations')}
+     </button>}
    </div>
    <div className='article-workspace-actions'>
      {autosaveState==='error'&&canStartAutosave&&<Button type='button' variant='secondary' onClick={()=>{autosave.reset();startAutosave()}}>{t('articleAutosaveRetry')}</Button>}
@@ -349,14 +375,14 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
        <Button type='button' variant='secondary' aria-expanded={moreActions} aria-controls='article-action-menu' onClick={()=>setMoreActions(value=>!value)}>{t('articleMoreActions')}<ChevronDown size={14}/></Button>
        {moreActions&&<div className='article-action-menu' id='article-action-menu'>
          {workflow.secondary.map(value=><Button key={value} type='button' variant={value==='reject'||value==='unpublish'?'danger':'secondary'}
-           disabled={dirty||blocked||translationRequired(value)} onClick={()=>beginAction(value)}>{actionLabel(value)}</Button>)}
+           disabled={dirty||blocked||translationRequired(value)} aria-describedby={translationRequired(value)?readinessId:undefined} onClick={()=>beginAction(value)}>{actionLabel(value)}</Button>)}
        </div>}
      </div>}
      {primary==='save'||primary==='saveAndSubmit'
        ? <Button type='button' disabled={saveBlocked||updateDateMissing} aria-describedby={updateDateMissing?'story-update-date-required':undefined} onClick={()=>saveChanges(primary==='saveAndSubmit')}>
            <Save size={14}/>{save.isPending?t('saving'):t(primary==='save'?'save':'articleSaveAndSubmit')}
          </Button>
-       : primary&&<Button type='button' disabled={blocked||translationRequired(primary)} onClick={()=>beginAction(primary)}>{actionLabel(primary)}</Button>}
+       : primary&&<Button type='button' disabled={blocked||translationRequired(primary)} aria-describedby={translationRequired(primary)?readinessId:undefined} onClick={()=>beginAction(primary)}>{actionLabel(primary)}</Button>}
      {!embedded&&!dirty&&canEdit&&primary!=='save'&&primary!=='saveAndSubmit'&&<Button type='button' variant='ghost' disabled>{t('save')}</Button>}
    </div>
  </footer>
@@ -374,8 +400,8 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  {!wide&&livePreview&&<Modal title={t('livePreview')} onClose={togglePreview} wide>
    <ArticleLivePreview article={article} language={lang} label={t('livePreview')} publicWebsite={applicationUrls.web}/>
  </Modal>}
- {history&&<RevisionCompare article={article} onClose={()=>setHistory(false)}/>} {action&&<Modal title={t(action==='rework'?'requestRework':action)} onClose={()=>setAction(null)}><form className='form-stack' onSubmit={e=>{e.preventDefault();if(!blocked&&!dirty&&!writeLock.current&&(primary===action||workflow.secondary.includes(action))){writeLock.current=true;act.mutate()}}}>{(action==='publish'||action==='schedule')&&<PublicationPostizOptions article={initial} value={postizTargets} onChange={setPostizTargets}/>}
- {action==='schedule'&&<Field label={t('scheduledAt')} hint={t('scheduleHint')}><input required type='datetime-local' min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} value={schedule} onChange={e=>setSchedule(e.target.value)}/></Field>}<ReleaseKindField visible={releaseChoice} withdrawal={action==='unpublish'} value={releaseKind} onChange={setReleaseKind}/><Field label={t((action==='publish'||action==='schedule')&&initial.publishedRevision?'correctionNote':'note')} hint={(action==='publish'||action==='schedule')&&initial.publishedRevision?t('correctionHelp'):undefined}><textarea required={releaseChoice||action==='rework'||action==='reject'} value={note} placeholder={t('noteHint')} onChange={e=>setNote(e.target.value)}/></Field>{act.error&&<ErrorPanel error={act.error}/>} {serverChanged&&<p className='callout'>{t('conflict')}</p>}<div className='form-actions'><Button variant='secondary' type='button' onClick={()=>setAction(null)}>{t('cancel')}</Button><Button disabled={blocked||dirty||!(primary===action||workflow.secondary.includes(action))}>{actionLabel(action)}</Button></div></form></Modal>}</>
+ {history&&<RevisionCompare article={article} onClose={()=>setHistory(false)}/>} {action&&<Modal title={t(action==='rework'?'requestRework':action)} onClose={()=>setAction(null)}><form className='form-stack' onSubmit={e=>{e.preventDefault();if(!blocked&&!dirty&&!translationRequired(action)&&!writeLock.current&&(primary===action||workflow.secondary.includes(action))){writeLock.current=true;act.mutate()}}}>{(action==='publish'||action==='schedule')&&<PublicationPostizOptions article={initial} value={postizTargets} onChange={setPostizTargets}/>}
+ {action==='schedule'&&<Field label={t('scheduledAt')} hint={t('scheduleHint')}><input required type='datetime-local' min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} value={schedule} onChange={e=>setSchedule(e.target.value)}/></Field>}<ReleaseKindField visible={releaseChoice} withdrawal={action==='unpublish'} value={releaseKind} onChange={setReleaseKind}/><Field label={t((action==='publish'||action==='schedule')&&initial.publishedRevision?'correctionNote':'note')} hint={(action==='publish'||action==='schedule')&&initial.publishedRevision?t('correctionHelp'):undefined}><textarea required={releaseChoice||action==='rework'||action==='reject'} value={note} placeholder={t('noteHint')} onChange={e=>setNote(e.target.value)}/></Field>{act.error&&<ErrorPanel error={act.error}/>} {serverChanged&&<p className='callout'>{t('conflict')}</p>}<div className='form-actions'><Button variant='secondary' type='button' onClick={()=>setAction(null)}>{t('cancel')}</Button><Button disabled={blocked||dirty||translationRequired(action)||!(primary===action||workflow.secondary.includes(action))} aria-describedby={translationRequired(action)?readinessId:undefined}>{actionLabel(action)}</Button></div></form></Modal>}</>
 }
 
 

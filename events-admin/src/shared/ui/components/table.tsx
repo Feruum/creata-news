@@ -2,25 +2,26 @@ import type * as React from 'react'
 
 import { cn } from '@/shared/ui/lib/utils'
 
-function Table({ className, ...props }: React.ComponentProps<'table'>) {
+function Table({ className, stackOnNarrow = false, ...props }: React.ComponentProps<'table'> & { stackOnNarrow?: boolean }) {
   return (
-    <div data-slot='table-container' className='relative w-full overflow-x-auto'>
-      <table data-slot='table' className={cn('w-full caption-bottom text-sm', className)} {...props} />
+    <div data-slot='table-container' data-stack-on-narrow={stackOnNarrow || undefined} className='relative w-full overflow-x-auto'>
+      <table role='table' data-slot='table' className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   )
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
-  return <thead data-slot='table-header' className={cn('bg-muted/50 [&_tr]:border-b', className)} {...props} />
+  return <thead role='rowgroup' data-slot='table-header' className={cn('bg-muted/50 [&_tr]:border-b', className)} {...props} />
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
-  return <tbody data-slot='table-body' className={cn('[&_tr:last-child]:border-0', className)} {...props} />
+  return <tbody role='rowgroup' data-slot='table-body' className={cn('[&_tr:last-child]:border-0', className)} {...props} />
 }
 
 function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
   return (
     <tfoot
+      role='rowgroup'
       data-slot='table-footer'
       className={cn('bg-muted/50 border-t font-medium [&>tr]:last:border-b-0', className)}
       {...props}
@@ -31,6 +32,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
 function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
   return (
     <tr
+      role='row'
       data-slot='table-row'
       className={cn('hover:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors', className)}
       {...props}
@@ -41,6 +43,8 @@ function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
 function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
   return (
     <th
+      role='columnheader'
+      scope='col'
       data-slot='table-head'
       className={cn(
         'text-foreground h-10 px-2 text-left align-middle font-medium [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
@@ -51,13 +55,21 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
+function TableCell({ className, children, mobileLabel, mobileRole, ...props }: React.ComponentProps<'td'> & {
+  mobileLabel?: string
+  mobileRole?: 'identity' | 'status' | 'actions' | 'wide'
+}) {
   return (
     <td
+      role='cell'
       data-slot='table-cell'
+      data-mobile-role={mobileRole}
       className={cn('p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]', className)}
       {...props}
-    />
+    >
+      {mobileLabel && <span className='table-mobile-label' aria-hidden='true'>{mobileLabel}</span>}
+      {children}
+    </td>
   )
 }
 

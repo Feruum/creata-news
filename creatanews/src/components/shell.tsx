@@ -14,6 +14,7 @@ import { topics,topicLabel,regionLabel,centralAsiaRegion,centralAsianCountries }
 import { AuthProvider } from './auth-context'
 import {InterestOnboardingProvider} from './profile-interests'
 import { CreataBrand } from '@creata/brand/logo'
+import { CreataPetDock } from '@creata/brand/pet'
 import { TextRoll } from './skiper'
 import { ThemeToggle } from '@/shared/components/theme-toggle'
 import {regionalCopy} from '@/features/news/regional-copy'
@@ -28,9 +29,9 @@ import {homeStoryImage} from '@/features/news/home-story-images'
 import {ClassicHomeFooter} from '@/features/news/components/classic-home-footer'
 
 export function Brand({small=false}:{small?:boolean}){return <CreataBrand className={small?'brand-mark-small':''}/>} 
-function PrimaryNavigation({className,locale}:{className:string;locale:Locale}){
+function PrimaryNavigation({className,locale,dock=false}:{className:string;locale:Locale;dock?:boolean}){
   const t=copy[locale],path=usePathname()
-  return <nav className={className} aria-label={t.sections}>{[{href:'',title:t.home,icon:House},{href:'/latest',title:t.latest,icon:Compass},{href:'/profile',title:t.profile,icon:UserRound}].map(({href,title,icon:Icon})=>{const destination=localePath(locale,href);const active=href?path.startsWith(destination):path===destination;return <Link href={destination} key={href} aria-label={title} aria-current={active?'page':undefined}><Icon aria-hidden='true' size={20}/><span><TextRoll>{title}</TextRoll></span></Link>})}</nav>
+  return <nav className={className} aria-label={t.sections}>{[{href:'',title:t.home,icon:House},{href:'/latest',title:t.latest,icon:Compass},{href:'/profile',title:t.profile,icon:UserRound}].map(({href,title,icon:Icon})=>{const destination=localePath(locale,href);const active=href?path.startsWith(destination):path===destination;return <Link href={destination} key={href} aria-label={title} aria-current={active?'page':undefined}><Icon aria-hidden='true' size={20}/><span><TextRoll>{title}</TextRoll></span></Link>})}{dock&&<CreataPetDock locale={locale} className='bottom-pet-dock'/>}</nav>
 }
 function MenuLink({href,label,onNavigate}:{href:string;label:string;onNavigate:()=>void}){
   return <Link href={href} aria-label={label} onNavigate={onNavigate}>
@@ -38,8 +39,12 @@ function MenuLink({href,label,onNavigate}:{href:string;label:string;onNavigate:(
     <span className='menu-label-roll' aria-hidden='true'><TextRoll>{label}</TextRoll></span>
   </Link>
 }
+// The locale layout can remount the header. Carry only the transient focus
+// destination across that navigation (not persisted UI or URL state).
+let localeFocus: {href:string;fromMenu:boolean}|undefined
 function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categories:Category[];popularArticles:Article[]}){
   const t=copy[locale],path=usePathname(),router=useRouter(),dialog=useRef<HTMLDialogElement>(null),[open,setOpen]=useState(false),reduced=useReducedMotion(),bodyOverflow=useRef<string|undefined>(undefined)
+  const headerRef=useRef<HTMLElement>(null),menuTrigger=useRef<HTMLButtonElement>(null)
   const home=path===localePath(locale,'/v2'),classic=path===localePath(locale),l=homeLabels[locale]
   const restorePageScroll=useCallback(()=>{
     if(bodyOverflow.current===undefined)return
@@ -102,6 +107,16 @@ function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categorie
       restorePageScroll()
     }
   },[closeMenu,restorePageScroll])
+  useEffect(()=>{
+    const focus=localeFocus
+    if(!focus||window.location.pathname+window.location.search+window.location.hash!==focus.href)return
+    localeFocus=undefined
+    // Respect a user who has already focused a task or fragment while the
+    // translated page was loading.
+    if(document.activeElement!==document.body)return
+    const target=focus.fromMenu?menuTrigger.current:headerRef.current?.querySelector<HTMLButtonElement>('.language-switch button[aria-pressed=true]')
+    target?.focus({preventScroll:true})
+  },[locale,path])
   const quickLinks=[{path:'/about',title:t.about},{path:'/latest',title:t.latest}]
   const links=[
     {path:'',title:t.home},
@@ -110,8 +125,16 @@ function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categorie
     {path:'/launches',title:launchCopy[locale].title},
   ]
   const learnLinks=[{path:'/about',title:t.about},{path:'/authors',title:t.authors},{path:'/profile',title:t.profile},{path:'/saved',title:t.saved}]
-  const languages=<fieldset className='language-switch locale-options' aria-label={t.language}>{(['ru','en','kk'] as const).map(l=><button type='button' key={l} aria-pressed={locale===l} onClick={()=>{closeMenu();const query=path===localePath(locale,'/regions')?window.location.search:'';router.push(switchLocale(path,l)+query)}}>{l==='kk'?'ҚАЗ':l.toUpperCase()}</button>)}</fieldset>
-  return <><header className='site-header'>
+  function changeLanguage(language:Locale,fromMenu:boolean){
+    const {pathname,search,hash}=window.location
+    closeMenu()
+    if(language===locale)return
+    const href=switchLocale(pathname+search+hash,language)
+    localeFocus={href,fromMenu}
+    router.push(href)
+  }
+  const languages=(fromMenu=false)=><fieldset className='language-switch locale-options' aria-label={t.language}>{(['ru','en','kk'] as const).map(language=><button type='button' key={language} aria-pressed={locale===language} onClick={()=>changeLanguage(language,fromMenu)}>{language==='kk'?'ҚАЗ':language.toUpperCase()}</button>)}</fieldset>
+  return <><header className='site-header' ref={headerRef}>
     {classic?<>
       <nav className='classic-home-utility' aria-label={t.quickLinks}>{quickLinks.map(link=><Link key={link.path} href={localePath(locale,link.path)}>{link.title}</Link>)}</nav>
       <div className='classic-home-masthead'>
@@ -120,7 +143,7 @@ function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categorie
         <nav className='classic-home-masthead-topics' aria-label={t.sections}><Link href={localePath(locale,'/gazeta')}>{newspaperCopy[locale].title}</Link><Link href={localePath(locale,'/opportunities')}>{t.opportunities}</Link></nav>
       </div>
     </>:<><Link href={localePath(locale,home?'/v2':'')} aria-label='Creata News' className='brand brand-link'><Brand/></Link>{home?<nav className='home-header-nav' aria-label={t.sections}><Link href={localePath(locale,'/latest')}>{l.materials}</Link><Link href={localePath(locale,'/opportunities')}>{l.opportunities}</Link><Link href={localePath(locale,'/authors')}>{l.peopleNav}</Link><Link href={localePath(locale,'/about')}>{l.about}</Link></nav>:<PrimaryNavigation className='desktop-nav' locale={locale}/>}</>}
-    <div className='header-controls'><QuickSearch locale={locale} articles={popularArticles} showTrigger={!home}/>{classic&&<Link className='classic-home-profile-link' href={localePath(locale,'/profile')}>{t.profile}</Link>}{home&&<><Link className='home-search-link' href={localePath(locale,'/search')} aria-label={t.search}><Search size={19} aria-hidden='true'/></Link><Link className='home-paper-link' href={localePath(locale,'/gazeta')} aria-label={l.readPaper}><span className='home-paper-full'>{l.readPaper}</span><span className='home-paper-short'>{newspaperCopy[locale].title}</span><ArrowUpRight size={15} aria-hidden='true'/></Link></>}{!home&&<ThemeToggle locale={locale}/>} {!home&&languages}<button className='original-menu-trigger' aria-label={t.menu} aria-expanded={open} aria-controls='creata-menu' onClick={()=>setOpen(true)}><Menu size={21}/></button></div>
+    <div className='header-controls'><QuickSearch locale={locale} articles={popularArticles} showTrigger={!home}/>{classic&&<Link className='classic-home-profile-link' href={localePath(locale,'/profile')}>{t.profile}</Link>}{home&&<><Link className='home-search-link' href={localePath(locale,'/search')} aria-label={t.search}><Search size={19} aria-hidden='true'/></Link><Link className='home-paper-link' href={localePath(locale,'/gazeta')} aria-label={l.readPaper}><span className='home-paper-full'>{l.readPaper}</span><span className='home-paper-short'>{newspaperCopy[locale].title}</span><ArrowUpRight size={15} aria-hidden='true'/></Link></>}{!home&&<ThemeToggle locale={locale}/>} {!home&&languages()}<CreataPetDock locale={locale} className='header-pet-dock'/><button ref={menuTrigger} className='original-menu-trigger' aria-label={t.menu} aria-expanded={open} aria-controls='creata-menu' onClick={()=>setOpen(true)}><Menu size={21}/></button></div>
   </header>
   <dialog ref={dialog} id='creata-menu' className='original-menu-dialog' aria-labelledby='menu-heading' onCancel={event=>{event.preventDefault();setOpen(false)}} onClick={event=>{if(event.target===event.currentTarget)setOpen(false)}}>
     <div className='original-menu-panel'>
@@ -137,7 +160,7 @@ function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categorie
       </div>
       <div className='menu-bottom-row'><span className='eyebrow'>{t.learnMore}</span><nav aria-label={t.learnMore}>{learnLinks.map(link=><Link key={link.path} href={localePath(locale,link.path)} onNavigate={closeMenu}>{link.title}</Link>)}</nav></div>
       {home&&<details className='home-menu-popular'><summary>{l.popular}<ArrowUpRight size={16} aria-hidden='true'/></summary><PopularStories locale={locale} articles={popularArticles} categories={categories} imageForArticle={homeStoryImage} onNavigate={closeMenu}/></details>}
-      <div className='menu-bottom-row menu-preferences'><Brand small/><p>{t.newsForAction}</p><div className='menu-preference-controls'>{languages}<ThemeToggle locale={locale}/></div></div>
+      <div className='menu-bottom-row menu-preferences'><Brand small/><p>{t.newsForAction}</p><div className='menu-preference-controls'>{languages(true)}<ThemeToggle locale={locale}/></div></div>
     </div>
   </dialog></>
 }
@@ -154,5 +177,5 @@ export function Shell({locale,categories,popularArticles,children}:{locale:Local
   const path=usePathname(),home=path===localePath(locale,'/v2'),classic=path===localePath(locale)
   useHomeMotion(home)
   useEffect(()=>{document.documentElement.lang=locale},[locale])
-  return <AuthProvider><InterestOnboardingProvider locale={locale} categories={categories}><div className={`app-shell ${home?'home-shell':classic?'catalog-shell classic-home-shell':'catalog-shell'}`}><a href='#main-content' className='skip-link'>{copy[locale].skip}</a>{demoMode&&<DemoNavigation locale={locale}/> }<SiteHeader locale={locale} categories={categories} popularArticles={popularArticles}/><main id='main-content' tabIndex={-1}>{children}{!home&&<PopularStories locale={locale} articles={popularArticles} categories={categories} imageForArticle={classic?homeStoryImage:undefined}/>}</main>{!home&&!classic&&<footer className='original-site-footer'><Brand small/><span>{copy[locale].newsForAction}</span></footer>}{!home&&<PrimaryNavigation className='bottom-nav' locale={locale}/>}</div>{home&&<HomeFooter locale={locale}/>} {classic&&<ClassicHomeFooter locale={locale}/>}</InterestOnboardingProvider></AuthProvider>
+  return <AuthProvider><InterestOnboardingProvider locale={locale} categories={categories}><div className={`app-shell ${home?'home-shell':classic?'catalog-shell classic-home-shell':'catalog-shell'}`}><a href='#main-content' className='skip-link'>{copy[locale].skip}</a>{demoMode&&<DemoNavigation locale={locale}/> }<SiteHeader locale={locale} categories={categories} popularArticles={popularArticles}/><main id='main-content' tabIndex={-1}>{children}{!home&&<PopularStories locale={locale} articles={popularArticles} categories={categories} imageForArticle={classic?homeStoryImage:undefined}/>}</main>{!home&&!classic&&<footer className='original-site-footer'><Brand small/><span>{copy[locale].newsForAction}</span></footer>}{!home&&<PrimaryNavigation className='bottom-nav' locale={locale} dock/>}</div>{home&&<HomeFooter locale={locale}/>} {classic&&<ClassicHomeFooter locale={locale}/>}</InterestOnboardingProvider></AuthProvider>
 }

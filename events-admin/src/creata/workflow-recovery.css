@@ -1,0 +1,29 @@
+/* Keep blocking explanations in normal document flow; only the compact
+   language jump belongs beside the sticky editorial actions. */
+.article-translation-recovery { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; width:100%; font-size:13px; line-height:1.5; }
+.article-translation-recovery small { font-size:inherit; }
+.article-translation-recovery > a { font-size:inherit; text-decoration:underline; text-underline-offset:3px; }
+.article-readiness-jump { justify-self:start; text-align:start; font-size:13px; font-weight:600; line-height:1.4; text-decoration:underline; text-underline-offset:3px; }
+.article-readiness li .button { min-height:32px; }
+@media (max-width:760px) {
+  .today-article-workspace .article-readiness { font-size:12px; }
+  .article-readiness li .button { min-height:44px; }
+  .article-readiness-jump { min-height:44px; }
+}
+
+.category-check-groups { display:grid; gap:16px; min-width:0; }
+.category-check-group { border:0; padding:0; margin:0; min-width:0; }
+.category-check-group legend { color:var(--muted); font-size:13px; font-weight:600; margin-bottom:6px; max-width:100%; }
+.category-check-group .topic-check { min-width:0; overflow-wrap:anywhere; }
+.category-check-group .topic-check input { flex:none; }
+.source-form-validation { flex:1 1 100%; width:100%; margin:0; }
+
+.job-recovery { display:grid; gap:6px; justify-items:start; margin-block:6px; min-width:0; font-size:13px; line-height:1.45; white-space:normal; overflow-wrap:anywhere; }
+.job-recovery > p { margin:0; min-width:0; }
+.job-recovery .external-link { font-size:inherit; text-decoration:underline; text-underline-offset:3px; }
+.job-phases { display:grid; margin-top:6px; }
+.job-phase-states { display:grid; gap:3px; font-size:12px; line-height:1.4; white-space:normal; }
+.job-diagnostics { margin-block:12px; min-width:0; }
+.job-diagnostics summary { cursor:pointer; font-size:13px; font-weight:600; padding-block:8px; }
+.job-diagnostics ul { display:grid; gap:6px; list-style:none; margin:0 0 12px; padding:0; }
+.job-diagnostics li { color:var(--text); }

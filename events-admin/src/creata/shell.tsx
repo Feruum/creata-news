@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CreataBrand } from '@creata/brand/logo'
+import { CreataPetDock } from '@creata/brand/pet'
 import { ShieldCheck } from 'lucide-react'
 import { AppSidebar } from '@/shared/components/app-sidebar'
 import { SiteHeader } from '@/shared/components/site-header'
@@ -13,9 +14,9 @@ import {adminDemo,applicationUrls} from './demo'
 import {DemoBar} from './demo-bar'
 import { normalizeAdminTheme } from './admin-theme'
 function Login(){
- const {t,session,api,refreshSession}=useAdmin();const [role,setRole]=useState('chief_editor');const returnTo=encodeURIComponent(window.location.origin+window.location.pathname)
+ const {t,locale,session,api,refreshSession}=useAdmin();const [role,setRole]=useState('chief_editor');const returnTo=encodeURIComponent(window.location.origin+window.location.pathname)
  const login=useMutation({mutationFn:()=>api('/auth/dev-login',{method:'POST',body:JSON.stringify({role})}),onSuccess:refreshSession})
- return <main className='login-screen'><section className='login-form'><a className='login-creata-brand' href={applicationUrls.web||'/'}><CreataBrand/></a><h1>{t('loginLead')}</h1><div className='login-buttons'>{session?.providers.google&&<a className='button secondary' href={`/api/creata/v1/auth/google/start?returnTo=${returnTo}`}>{t('googleLogin')}</a>}{session?.providers.telegram&&<a className='button secondary' href={`/api/creata/v1/auth/telegram/start?returnTo=${returnTo}`}>{t('telegramLogin')}</a>}{!session?.providers.google&&!session?.providers.telegram&&<p className='callout'>{t('loginUnconfigured')}</p>}</div>{session?.devAuth&&<div className='dev-login'><small>{t('devLabel')}</small><Field label={t('role')}><select value={role} onChange={e=>setRole(e.target.value)}>{['reader','author','editor','chief_editor','admin'].map(r=><option key={r} value={r}>{t(r as CopyKey)}</option>)}</select></Field><Button disabled={login.isPending} onClick={()=>login.mutate()}>{t('devLogin')}</Button>{login.error&&<ErrorPanel error={login.error}/>}</div>}</section></main>
+ return <main className='login-screen'><section className='login-form'><div className='login-brand-row'><a className='login-creata-brand' href={applicationUrls.web||'/'}><CreataBrand/></a><CreataPetDock locale={locale}/></div><h1>{t('loginLead')}</h1><div className='login-buttons'>{session?.providers.google&&<a className='button secondary' href={`/api/creata/v1/auth/google/start?returnTo=${returnTo}`}>{t('googleLogin')}</a>}{session?.providers.telegram&&<a className='button secondary' href={`/api/creata/v1/auth/telegram/start?returnTo=${returnTo}`}>{t('telegramLogin')}</a>}{!session?.providers.google&&!session?.providers.telegram&&<p className='callout'>{t('loginUnconfigured')}</p>}</div>{session?.devAuth&&<div className='dev-login'><small>{t('devLabel')}</small><Field label={t('role')}><select value={role} onChange={e=>setRole(e.target.value)}>{['reader','author','editor','chief_editor','admin'].map(r=><option key={r} value={r}>{t(r as CopyKey)}</option>)}</select></Field><Button disabled={login.isPending} onClick={()=>login.mutate()}>{t('devLogin')}</Button>{login.error&&<ErrorPanel error={login.error}/>}</div>}</section></main>
 }
 export function Shell(){
  const {t,mode,session,sessionLoading,sessionError,refreshSession,api}=useAdmin();const client=useQueryClient();const path=useRouterState({select:s=>s.location.pathname});const theme=normalizeAdminTheme(session?.user?.adminTheme)

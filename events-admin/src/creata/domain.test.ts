@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { allowedArticleActions, articleFields, canAccessStoryFollowUps, canPublishArticle, emptyText, filterArticles, localized, storyFollowUpStatus, storyUpdateDateInput, storyUpdateTimestamp, statuses, validateSource } from './domain'
+import { allowedArticleActions, articleFields, canAccessStoryFollowUps, canPublishArticle, emptyText, filterArticles, localized, storyFollowUpStatus, storyUpdateDateInput, storyUpdateTimestamp, statuses, sourceValidationIssue, validateSource } from './domain'
 import type { Article, User } from './types'
 
 const user = (roles: string[], verticals: string[] = []): User => ({ id: 'u1', name: 'Editor', locale: 'ru', stage: 'exploring', topics: [], frequency: 'daily', paused: false, roles, verticals, telegramLinked: false })
@@ -102,4 +102,23 @@ describe('shared display and forms', () => {
     expect(storyUpdateTimestamp('')).toBe('')
     expect(storyUpdateDateInput('')).toBe('')
   })
+})
+
+test('current Today scope includes every accessible non-published workflow status and combines with other filters', () => {
+  const items = statuses.map(status => ({ ...article, id: status, status }))
+  const base = { query: '', locale: 'ru' as const, status: 'current', categoryId: '', authorId: '' }
+  expect(filterArticles(items, base).map(a => a.id)).toEqual(['new', 'writing', 'review', 'rework', 'approved', 'scheduled', 'unpublished', 'rejected'])
+  expect(filterArticles(items, {...base, status: ''})).toHaveLength(9)
+  expect(filterArticles(items, {...base, status: 'published'}).map(a=>a.id)).toEqual(['published'])
+  expect(filterArticles(items, {...base, categoryId: 'other'})).toHaveLength(0)
+  expect(filterArticles(items, {...base, query: 'no-match'})).toHaveLength(0)
+})
+
+test('source validation reports the first invalid field using the actual 15 minute lower bound', () => {
+  const source = { name: 'Fixture', type: 'telegram' as const, url: 'https://t.me/fixture', intervalMinutes: 15 }
+  expect(sourceValidationIssue({...source, name:' ', url:'invalid'})).toEqual({field:'name',message:'required'})
+  expect(sourceValidationIssue({...source, url:' '})).toEqual({field:'url',message:'required'})
+  expect(sourceValidationIssue({...source, url:'https://example.invalid/feed'})).toEqual({field:'url',message:'invalidUrl'})
+  expect(sourceValidationIssue({...source, intervalMinutes:14})).toEqual({field:'intervalMinutes',message:'invalidInterval'})
+  expect(sourceValidationIssue(source)).toBeNull()
 })

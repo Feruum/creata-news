@@ -1,7 +1,7 @@
+import { CategorySelectOptions } from './category-checks'
 import {useState} from 'react'
 import {useMutation,useQueryClient} from '@tanstack/react-query'
 import {useAdmin,useCategories} from './hooks'
-import {localized} from './domain'
 import {Button,ErrorPanel,Field} from './ui'
 import type {Story} from './types'
 
@@ -21,7 +21,7 @@ export function BankClassification({story,onSaved,onReload}:{story:Story;onSaved
   <h3>{l.title}</h3>
   {story.classificationSource==='manual'&&<small>{l.manual}</small>}
   <Field label={t('topic')}><select required value={category} onChange={event=>setCategory(event.target.value)}>
-   <option value=''>—</option>{allowedCategories.map(item=><option key={item.id} value={item.id}>{localized(item.name,locale)}</option>)}
+   <option value=''>—</option><CategorySelectOptions items={allowedCategories}/>
   </select></Field>
   <Field label={t('region')}><input required maxLength={100} value={region} onChange={event=>setRegion(event.target.value)}/></Field>
   {save.error&&<ErrorPanel error={save.error} retry={onReload}/>}

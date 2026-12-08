@@ -65,5 +65,11 @@ export function matchesArticleRegion(articleRegion: string, requestedRegion: str
 export function regionLabel(value:string,locale:Locale):string {
   const code = centralAsiaCode(value)
   if (code === centralAsiaRegion) return copy[locale].centralAsia
-  return regions[code ?? value.toUpperCase()]?.[locale] || value
+  const key = value.trim().toUpperCase()
+  // Imported opportunities and articles may carry a localized place name
+  // rather than an ISO code. Only display labels change; stored filter values
+  // and region identity remain unchanged.
+  const alias = Object.entries(regions).find(([,labels]) =>
+    Object.values(labels).some(label => label.toUpperCase() === key))
+  return regions[code ?? key]?.[locale] || alias?.[1][locale] || value
 }
