@@ -8,6 +8,7 @@ import {ArticleCard} from '@/components/cards'
 import {localePath} from '@/lib/i18n'
 import type {NewspaperIssue} from '@/features/newspaper/catalog'
 import {newspaperCopy} from '@/features/newspaper/catalog'
+import {NewspaperCoverFallback} from '@/features/newspaper/cover-fallback'
 import {demoMode} from '@/demo/config'
 import {useDemoPipelineState} from '@/demo/use-pipeline'
 import {demoNewspaperIssues} from '@/demo/newspapers'
@@ -33,7 +34,7 @@ export function HomeFeatures({articles,categories,locale,issues}:{articles:Artic
     <h2 id='home-newspaper-title'>{l.newspaper}</h2><p>{l.newspaperText}</p>
     <Link href={localePath(locale,`/gazeta/${issue.id}`)}>{newspaperCopy[locale].read}<ArrowUpRight size={23} aria-hidden='true'/></Link>
    </div>
-   <Link className='home-newspaper-cover' href={localePath(locale,`/gazeta/${issue.id}`)} tabIndex={-1} aria-hidden='true'><Image src={issue.cover} alt='' fill unoptimized sizes='(min-width: 1100px) 240px, (min-width: 900px) 185px, 160px'/></Link>
+   <Link className='home-newspaper-cover' href={localePath(locale,`/gazeta/${issue.id}`)} tabIndex={-1} aria-hidden='true'>{issue.cover?.trim()?<Image src={issue.cover.trim()} alt='' fill unoptimized sizes='(min-width: 1100px) 240px, (min-width: 900px) 185px, 160px'/>:<NewspaperCoverFallback number={issue.number}/>}</Link>
   </section>}
  </>
 }

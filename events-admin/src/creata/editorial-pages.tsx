@@ -7,7 +7,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { storyDevelopmentVisible, type endpoints } from '@creata/contracts'
-import { Activity, ArrowRight, Bookmark, ChevronDown, Clock3, FileText, Layers3, LayoutGrid, List, Plus, Search, SlidersHorizontal, Sparkles, Users } from 'lucide-react'
+import { Activity, ArrowRight, Bookmark, Clock3, FileText, FileUp, Layers3, LayoutGrid, List, Plus, Search, SlidersHorizontal, Sparkles, Users } from 'lucide-react'
 import { useAdmin, useCategories } from './hooks'
 import { canManageEditorialCatalog, canViewAudit, emptyText, filterArticles, localized, statuses } from './domain'
 import { Button, Badge, Empty, ErrorPanel, ExternalLink, Field, Loading, LocaleTabs, Modal, PageHead } from './ui'
@@ -33,9 +33,9 @@ import './today-workspace.css'
 
 const ArticleWorkspace = lazy(() => import('./article-editor').then(m => ({ default: m.ArticleWorkspace })))
 const workspaceCopy = {
- ru: { intake: 'Приём и очередь', moreFilters: 'Фильтры', switchArticle: 'Переключить материал', choose: 'Выберите материал' },
- kk: { intake: 'Қабылдау және кезек', moreFilters: 'Сүзгілер', switchArticle: 'Материалды ауыстыру', choose: 'Материалды таңдаңыз' },
- en: { intake: 'Intake & queue', moreFilters: 'Filters', switchArticle: 'Switch article', choose: 'Choose an article' },
+ ru: { intake: 'Импорт', intakeTitle: 'Импорт материалов', moreFilters: 'Фильтры', switchArticle: 'Переключить материал', choose: 'Выберите материал' },
+ kk: { intake: 'Импорт', intakeTitle: 'Материалдарды импорттау', moreFilters: 'Сүзгілер', switchArticle: 'Материалды ауыстыру', choose: 'Материалды таңдаңыз' },
+ en: { intake: 'Import', intakeTitle: 'Import materials', moreFilters: 'Filters', switchArticle: 'Switch article', choose: 'Choose an article' },
 } as const
 
 export function EditorialPage() {
@@ -79,33 +79,35 @@ export function ArticlesPage({today=false}:{today?:boolean}){
  const {api,t,locale,session}=useAdmin();const canCreate=!!session?.user?.roles.some(role=>['author','editor','chief_editor'].includes(role));const [create,setCreate]=useState(()=>new URLSearchParams(window.location.search).get('new')==='1'),[view,setView]=useState<'board'|'list'>(today?'board':'list')
  const navigate=useNavigate();const search=useSearch({strict:false}) as {article?:unknown}
  const selectedArticle=today&&typeof search.article==='string'&&search.article?search.article:undefined
- const [intakeOpen,setIntakeOpen]=useState(false),[moreFilters,setMoreFilters]=useState(false)
+ const [intakeOpen,setIntakeOpen]=useState(false),[intakeBusy,setIntakeBusy]=useState(false),[moreFilters,setMoreFilters]=useState(false)
  const openArticle=(id:string)=>{setIntakeOpen(false);void navigate({to:'/today',search:{article:id}})}
  const workspace=workspaceCopy[locale]
+ const intakeButton=<Button type='button' variant='secondary' className='today-intake-toggle' data-testid='today-intake-toggle' aria-haspopup='dialog' aria-expanded={intakeOpen} aria-label={workspace.intake} onClick={()=>setIntakeOpen(true)}><FileUp size={15} aria-hidden='true'/><span>{workspace.intake}</span></Button>
  const [query,setQuery]=useState(()=>new URLSearchParams(window.location.search).get('q')||'');const [status,setStatus]=useState(''),[categoryId,setCategoryId]=useState(''),[authorId,setAuthorId]=useState('')
  const [language,setLanguage]=useState<Locale|''>(''),[from,setFrom]=useState(''),[to,setTo]=useState('');const articles=useQuery({queryKey:['articles'],queryFn:()=>api<DataList<Article>>('/admin/articles'),refetchInterval:30_000});const categories=useCategories();const authors=useQuery({queryKey:['authors'],queryFn:()=>api<DataList<Author>>('/admin/authors')})
  const activeAdvancedFilters=[authorId,language,from,to].filter(Boolean).length
  const items=filterArticles(articles.data?.items||[],{query,locale,status,categoryId,authorId,language,from,to}); const categoryName=(id:string)=>localized(categories.data?.items.find(c=>c.id===id)?.name,locale)
- return <>{!selectedArticle&&<PageHead title={t(today?'today':'articles')} action={canCreate&&<Button variant={today?'secondary':'primary'} data-testid='today-new-article' onClick={()=>setCreate(true)}><Plus size={15}/>{t('newArticle')}</Button>}/>}
- {today&&canCreate&&<section className='today-workspace-intake' data-editor-open={!!selectedArticle}>
-   {selectedArticle&&<div className='today-workspace-bar'>
-     <button type='button' className='today-intake-toggle' data-testid='today-intake-toggle' aria-expanded={intakeOpen} aria-controls='today-intake-content' onClick={()=>setIntakeOpen(open=>!open)}><strong>{workspace.intake}</strong><ChevronDown size={18} aria-hidden='true'/></button>
+ return <>{!selectedArticle&&<PageHead title={t(today?'today':'articles')} action={canCreate&&<>{today&&intakeButton}<Button data-testid='today-new-article' type='button' onClick={()=>setCreate(true)}><Plus size={15}/>{t('newArticle')}</Button></>}/>}
+ {today&&canCreate&&selectedArticle&&<section className='today-workspace-intake' data-editor-open='true'>
+   <div className='today-workspace-bar'>
+     {intakeButton}
      <label className='today-article-switch'><span>{workspace.switchArticle}</span><select data-testid='today-article-switch' aria-label={workspace.switchArticle} value={selectedArticle} onChange={event=>openArticle(event.target.value)}>
        {!articles.data?.items.some(a=>a.id===selectedArticle)&&<option value={selectedArticle}>{workspace.choose}</option>}
        {(articles.data?.items??[]).filter(a=>a.format!=='graphic'||a.id===selectedArticle).slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).map(a=><option key={a.id} value={a.id}>{localized(a.title,locale)||t('untitled')} · {t(a.status)}</option>)}
      </select></label>
      <Button variant='secondary' data-testid='today-new-article' className='today-workspace-new' type='button' aria-label={t('newArticle')} onClick={()=>setCreate(true)}><Plus size={16}/><span>{t('newArticle')}</span></Button>
-   </div>}
-   <div id='today-intake-content' hidden={!!selectedArticle&&!intakeOpen}>
-     <BulkIntake onOpenArticle={openArticle} autoOpenSingle={!selectedArticle}/>
-     <QuickIntake onOpenArticle={openArticle}/>
    </div>
  </section>}
+ {today&&canCreate&&<Modal title={workspace.intakeTitle} open={intakeOpen} keepMounted wide disablePointerDismissal closeDisabled={intakeBusy} className='today-import-dialog' onClose={()=>setIntakeOpen(false)}>
+   <BulkIntake onOpenArticle={openArticle} autoOpenSingle={!selectedArticle} onBusyChange={setIntakeBusy}/>
+   {intakeOpen&&<QuickIntake onOpenArticle={openArticle}/>}
+ </Modal>}
  {selectedArticle?<section className='today-article-workspace' data-testid='today-article-workspace'><Suspense fallback={<Loading/>}><ArticleWorkspace key={selectedArticle} articleId={selectedArticle} backTo='/today' backSearch={{}} embedded/></Suspense></section>:<>
  <div className='section-head'><h2>{t(today?'workflow':'articles')}{articles.data&&<span className='muted count-inline'> {articles.data.items.length}</span>}</h2><div className='segment'><button className={view==='board'?'active':''} onClick={()=>setView('board')} aria-pressed={view==='board'}><LayoutGrid size={13}/>{t('board')}</button><button className={view==='list'?'active':''} onClick={()=>setView('list')} aria-pressed={view==='list'}><List size={13}/>{t('list')}</button></div></div>
  <div className='toolbar'><label className='search-field'><Search size={16}/><input aria-label={t('search')} placeholder={t('searchArticles')} value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label={t('status')} value={status} onChange={e=>setStatus(e.target.value)}><option value=''>{t('allStatuses')}</option>{statuses.map(s=><option key={s} value={s}>{t(s)}</option>)}</select><select aria-label={t('topic')} value={categoryId} onChange={e=>setCategoryId(e.target.value)}><option value=''>{t('allTopics')}</option>{categories.data?.items.map(c=><option key={c.id} value={c.id}>{localized(c.name,locale)}</option>)}</select><Button type='button' variant='secondary' className='article-filter-toggle' aria-expanded={moreFilters} aria-controls='article-extra-filters' onClick={()=>setMoreFilters(value=>!value)}><SlidersHorizontal size={15}/>{workspace.moreFilters}{activeAdvancedFilters>0&&<span className='count'>{activeAdvancedFilters}</span>}</Button></div>
  {moreFilters&&<div className='toolbar article-extra-filters' id='article-extra-filters'><select aria-label={t('author')} value={authorId} onChange={e=>setAuthorId(e.target.value)}><option value=''>{t('allAuthors')}</option>{authors.data?.items.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label={t('contentLanguage')} value={language} onChange={e=>setLanguage(e.target.value as Locale|'')}><option value=''>{t('allLanguages')}</option><option value='ru'>RU</option><option value='kk'>ҚАЗ</option><option value='en'>EN</option></select><label className='date-filter'><span>{t('dateFrom')}</span><input type='date' value={from} onChange={e=>setFrom(e.target.value)}/></label><label className='date-filter'><span>{t('dateTo')}</span><input type='date' value={to} min={from} onChange={e=>setTo(e.target.value)}/></label></div>}
  {articles.isPending?<Loading/>:articles.error?<ErrorPanel error={articles.error} retry={()=>void articles.refetch()}/>:!items.length&&view!=='board'?<div className='table-panel'><Empty title={query||status||categoryId||authorId||language||from||to?t('noResults'):undefined}>{(query||status||categoryId||authorId||language||from||to)?<Button variant='secondary' onClick={()=>{setQuery('');setStatus('');setCategoryId('');setAuthorId('');setLanguage('');setFrom('');setTo('')}}>{t('resetFilters')}</Button>:canCreate?<Button variant='secondary' onClick={()=>setCreate(true)}><Plus size={14}/>{t('newArticle')}</Button>:null}</Empty></div>:view==='board'?<div className='kanban' aria-label={t('workflow')}>{statuses.filter(s=>!status||s===status).map(s=><section className='kanban-column' data-status={s} key={s}><header className='column-head'><span className='column-dot'/><span>{t(s)}</span><span className='count'>{items.filter(a=>a.status===s).length}</span></header><div className='column-cards'>{items.filter(a=>a.status===s).map(a=><Link to={today?'/today':`/articles/${encodeURIComponent(a.id)}`} search={today?{article:a.id}:undefined} className='story-card' key={a.id}><span className='card-kicker'>{categoryName(a.categoryId)||t(a.layer)}<span>·</span>{a.layer==='eco'?'CREATA':a.region}</span>{a.media?.url&&<img className='card-image' src={a.media.url} alt=''/>}<h3>{localized(a.title,locale)||t('untitled')}</h3>{localized(a.lead,locale)&&<p>{localized(a.lead,locale)}</p>}{a.status==='scheduled'&&a.scheduledAt&&<div className='scheduled-time'><Clock3 size={13} aria-hidden='true'/><time dateTime={a.scheduledAt}>{t('scheduledAt')}: {formatDate(a.scheduledAt,locale,true,true)}</time></div>}<div className='card-meta'><span className='card-author'><span className='mini-avatar'>{(a.author?.name||authors.data?.items.find(v=>v.id===a.authorId)?.name||'C').charAt(0)}</span><span>{a.author?.name||authors.data?.items.find(v=>v.id===a.authorId)?.name||t('team')}</span></span><span>{a.sources?.length||0} {t('sourceCount')}</span></div></Link>)}{!items.some(a=>a.status===s)&&<div className='column-empty'>—</div>}</div></section>)}</div>:<div className='table-panel'><Table><TableHeader><TableRow><TableHead>{t('title')}</TableHead><TableHead>{t('author')}</TableHead><TableHead>{t('topic')}</TableHead><TableHead>{t('status')}</TableHead><TableHead>{t('updated')}</TableHead></TableRow></TableHeader><TableBody>{items.map(a=><TableRow key={a.id}><TableCell><Link to={today?'/today':`/articles/${encodeURIComponent(a.id)}`} search={today?{article:a.id}:undefined} className='row-title'>{localized(a.title,locale)||t('untitled')}</Link><small>{t(a.layer)} · {t('revision')} {a.revision}</small></TableCell><TableCell>{a.author?.name||authors.data?.items.find(v=>v.id===a.authorId)?.name||'—'}</TableCell><TableCell>{categoryName(a.categoryId)||'—'}</TableCell><TableCell><Badge status={a.status}/>{a.status==='scheduled'&&a.scheduledAt&&<small><time dateTime={a.scheduledAt}>{formatDate(a.scheduledAt,locale,true,true)}</time></small>}</TableCell><TableCell className='muted'>{formatDate(a.updatedAt,locale,true)}</TableCell></TableRow>)}</TableBody></Table></div>}
+ {today&&canCreate&&!intakeOpen&&<QuickIntake onOpenArticle={openArticle}/>}
  {today&&!adminDemo&&<MorningDigestSummary/>}</>}
  {create&&canCreate&&<CreateArticle onClose={()=>setCreate(false)} onOpenArticle={today?openArticle:undefined}/>}</>
 }

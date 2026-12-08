@@ -142,6 +142,17 @@ CREATE TABLE IF NOT EXISTS creata_profile_media (
     OR (slot='banner' AND octet_length(bytes) BETWEEN 1 AND 5242880))
 );
 
+-- Founder launch photos stay private until their matching launch is published.
+-- Keep uploaded bytes separate from the launch and submission documents.
+CREATE TABLE IF NOT EXISTS creata_launch_media (
+ submission_id text PRIMARY KEY,
+ submission_kind text NOT NULL DEFAULT 'launch_submission' CHECK(submission_kind='launch_submission'),
+ bytes bytea NOT NULL CHECK(octet_length(bytes) BETWEEN 1 AND 2097152),
+ mime text NOT NULL CHECK(mime IN ('image/jpeg','image/png')),
+ version text NOT NULL,
+ FOREIGN KEY(submission_kind,submission_id) REFERENCES creata_records(kind,id) ON DELETE CASCADE
+);
+
 -- Contextual AI accounting. Legacy reservations remain unattributed;
 -- neither model nor timestamps may be inferred from current settings.
 ALTER TABLE creata_ai_reservations ADD COLUMN IF NOT EXISTS job_id text;

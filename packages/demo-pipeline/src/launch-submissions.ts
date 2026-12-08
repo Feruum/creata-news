@@ -8,6 +8,27 @@ const editable = (item: OwnedSubmission) => item.status === 'draft' || item.stat
 const count = (value: string) => Array.from(value).length
 const invalid = (field: string): never => fail(400, `Invalid launch submission field: ${field}`)
 
+// Demo keeps only the prepared image in browser-local storage. The live API
+// stores normalized bytes separately from the submission JSON.
+function uploadedPhoto(value: unknown): value is string {
+  if(typeof value!=='string'||value.length>1_048_576+32)return false
+  const match=value.match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/)
+  if(!match)return false
+  try {
+    const bytes=atob(match[2])
+    return bytes.length>0&&bytes.length<=768*1024&&(match[1]==='jpeg'?bytes.startsWith('\xff\xd8\xff'):bytes.startsWith('\x89PNG\r\n\x1a\n'))
+  }catch{return false}
+}
+
+function applyFields(item:OwnedSubmission, body:Body) {
+  const patch=pick(body,fields)
+  if(Object.hasOwn(body,'photoUpload')){
+    if(!uploadedPhoto(body.photoUpload))invalid('photo')
+    patch.photo=body.photoUpload
+  }else if(typeof patch.photo==='string'&&patch.photo.startsWith('data:')&&patch.photo!==item.photo)invalid('photo')
+  Object.assign(item,patch)
+}
+
 function validate(c: Context, item: OwnedSubmission, complete: boolean) {
   if (typeof item.name !== 'string' || count(item.name) > 200 || (complete && !item.name.trim())) invalid('name')
   for (const field of ['country','categoryId'] as const) {
@@ -27,7 +48,7 @@ function validate(c: Context, item: OwnedSubmission, complete: boolean) {
     if (translations.some(text => typeof text !== 'string' || count(text) > 20000) || (complete && translations.every(text => !text.trim()))) invalid(field)
   }
   if (typeof item.photo !== 'string' || /[\\\r\n\0]/.test(item.photo) || item.photo.startsWith('//')) invalid('photo')
-  if (item.photo && !item.photo.startsWith('/')) validUrl(item.photo)
+  if (item.photo && !item.photo.startsWith('/') && !uploadedPhoto(item.photo)) validUrl(item.photo)
   if (complete && item.categoryId && !c.state.categories.some(itemCategory => itemCategory.id === item.categoryId)) invalid('categoryId')
 }
 
@@ -57,7 +78,7 @@ export function launchSubmissions(c: Context, method: string, parts: string[], b
     if (method === 'GET') return list(items.filter(item => item.ownerId === ownerId).map(item => response(c, item)))
     if (method === 'POST' && !id) {
       const item: OwnedSubmission = {id:c.id('launch-submission'), ownerId, name:'', tagline:localized(), description:localized(), team:localized(), url:'', launchDate:'', country:'', categoryId:'', photo:'', status:'draft', revision:0, createdAt:c.iso, updatedAt:c.iso}
-      Object.assign(item, pick(body, fields))
+      applyFields(item,body)
       validate(c, item, false)
       items.unshift(item)
       return revision(c, item, 'save')
@@ -66,7 +87,7 @@ export function launchSubmissions(c: Context, method: string, parts: string[], b
     expected(item, body)
     if (!editable(item)) fail(409,'This launch submission is not editable')
     if (method === 'PATCH') {
-      Object.assign(item, pick(body, fields))
+      applyFields(item,body)
       validate(c, item, false)
       return revision(c, item, 'save')
     }

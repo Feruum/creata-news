@@ -12,3 +12,8 @@ test('reading time and links handle invalid content safely', () => {
   expect(readingMinutes('')).toBe(1); expect(readingMinutes(Array(440).fill('word').join(' '))).toBe(2)
   expect(safeExternalUrl('javascript:alert(1)')).toBe(null); expect(safeExternalUrl('https://example.com/')).toBe('https://example.com/')
 })
+
+test('HTML article reading time counts readable text, not CSS or markup', () => {
+  const styles = '.card{ ' + Array(500).fill('color: blue;').join(' ') + ' }'
+  expect(readingMinutes('<!--creata-article-html:v1-->\n<style>' + styles + '</style><p>Short article.</p>')).toBe(1)
+})

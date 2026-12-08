@@ -99,3 +99,45 @@ test('live preview hides archived story panels while retaining the article prose
   expect(html).toContain(prose)
   for (const hidden of ['Hidden practical advice', 'Hidden audience', 'Hidden instructions', 'Hidden timeline', 'live-timeline', 'live-action-guide']) expect(html).not.toContain(hidden)
 })
+
+test('live preview renders the same formatted blocks and heading anchors as the article reader', () => {
+  const article = {
+    title: { ...emptyText(), en: 'Structured article' },
+    body: { ...emptyText(), en: '## Section\n\n**Important** [source](<https://example.org/report>)\n\n> Quote\n\n- One\n- Two\n\n3. Three\n\n---' },
+  } as Article
+  const html = renderToStaticMarkup(createElement(ArticleLivePreview, { article, language: 'en', label: 'Live preview', publicWebsite: 'https://example.org' }))
+  expect(html).toContain('<h4 id="live-article-section-1">Section</h4>')
+  expect(html).toContain('<strong>Important</strong>')
+  expect(html).toContain('href="https://example.org/report"')
+  expect(html).toContain('<blockquote>Quote</blockquote>')
+  expect(html).toContain('<ul><li>One</li><li>Two</li></ul>')
+  expect(html).toContain('<ol start="3"><li>Three</li></ol>')
+  expect(html).toContain('<hr/>')
+})
+
+test('live preview renders saved HTML in the same isolated document instead of showing source code', () => {
+  const article = {
+    title: { ...emptyText(), en: 'Custom article' },
+    body: { ...emptyText(), en: '<!--creata-article-html:v1-->\n<style>.cards{display:grid}</style><section class="cards"><h2>Assembled HTML</h2><p>Text</p></section>' },
+  } as Article
+  const html = renderToStaticMarkup(createElement(ArticleLivePreview, { article, language: 'en', label: 'Live preview', publicWebsite: 'https://example.org' }))
+  expect(html).toContain('data-testid="article-html-frame"')
+  expect(html).toContain('.cards{display:grid}')
+  expect(html).toContain('Assembled HTML')
+  expect(html).not.toContain('creata-article-html:v1')
+})
+
+test('a selected library photo appears at its saved position with credit and rights in the live preview', () => {
+  const photo = { assetId: 'figure', url: '/newspaper/issues/01/photo.png', caption: 'Park photo', credit: 'Test photographer', rights: 'Permission granted' }
+  const article = {
+    title: { ...emptyText(), en: 'Article with image' },
+    body: { ...emptyText(), en: `First paragraph.\n<!--creata-inline-photo:v1 ${JSON.stringify(photo)}-->\nSecond paragraph.` },
+  } as Article
+  const html = renderToStaticMarkup(createElement(ArticleLivePreview, { article, language: 'en', label: 'Live preview', publicWebsite: 'https://example.org' }))
+  expect(html).toContain('src="https://example.org/newspaper/issues/01/photo.png"')
+  expect(html).toContain('alt="Park photo"')
+  expect(html.indexOf('<figcaption>Park photo')).toBeGreaterThan(html.indexOf('First paragraph.'))
+  expect(html.indexOf('<figcaption>Park photo')).toBeLessThan(html.indexOf('Second paragraph.'))
+  expect(html).toContain('Test photographer · Permission granted')
+  expect(html).not.toContain('creata-inline-photo:v1')
+})

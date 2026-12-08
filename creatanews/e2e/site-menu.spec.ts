@@ -41,6 +41,12 @@ test('the site menu can reopen while the next page is loading',async({page})=>{
 test('the profile still contains the digest after returning from the menu',async({page})=>{
   await page.goto('/ru/profile#digest')
   await expect(page.locator('#profile-heading')).toBeVisible()
+  // The frontend demo begins with a signed-in local reader, while the live
+  // preview starts as a guest. Exercise the same guest digest in either mode.
+  if(process.env.CREATA_DEMO_TEST_URL){
+    await page.getByRole('button',{name:'Выйти',exact:true}).click()
+  }
+  await expect(page.locator('#digest #profile-heading')).toHaveText('Утро Creata')
   const opener=page.getByRole('button',{name:'Открыть меню'})
   const menu=page.locator('#creata-menu')
   await opener.click()
@@ -50,6 +56,26 @@ test('the profile still contains the digest after returning from the menu',async
   await menu.locator('a[href="/ru/profile"]').click()
   await expect(page).toHaveURL(/\/ru\/profile(?:#digest)?$/)
   await expect(page.locator('#digest #profile-heading')).toHaveText('Утро Creata')
+  await opener.click()
+  await expect(menu).toBeVisible()
+})
+
+test('a signed-in demo reader retains digest preferences after returning from the menu',async({page})=>{
+  test.skip(!process.env.CREATA_DEMO_TEST_URL,'Requires the browser-local signed-in reader fixture')
+  await page.goto('/ru/profile#digest')
+  const digest=page.locator('#digest')
+  await expect(digest.locator('#profile-digest-title')).toHaveText('Утро Creata')
+  await expect(digest.locator('#profile-frequency')).toBeVisible()
+  const opener=page.getByRole('button',{name:'Открыть меню'}),menu=page.locator('#creata-menu')
+  await opener.click()
+  await menu.getByRole('link',{name:'Технологии',exact:true}).click()
+  await expect(page).toHaveURL(/\/ru\/latest\?section=technology$/)
+  await opener.click()
+  await menu.locator('a[href="/ru/profile"]').click()
+  await expect(page).toHaveURL(/\/ru\/profile(?:#digest)?$/)
+  await expect(digest.locator('#profile-digest-title')).toHaveText('Утро Creata')
+  await expect(digest.locator('#profile-frequency')).toBeVisible()
+  await expect(digest.locator('#profile-delivery')).toBeVisible()
   await opener.click()
   await expect(menu).toBeVisible()
 })

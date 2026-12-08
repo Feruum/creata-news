@@ -90,12 +90,12 @@
   background: var(--panel);
   color: var(--accent);
 }
-.regionEntry p { color: var(--accent); font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.regionEntry h2 { font-size: clamp(18px,2.5vw,34px); letter-spacing: -.04em; line-height: 1.15; margin-top: 4px; }
+.regionEntry p { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; overflow-wrap:anywhere; }
+.regionEntry h2 { font-size: clamp(18px,2.5vw,34px); letter-spacing: -.04em; line-height: 1.15; margin-top: 4px; overflow-wrap:anywhere; }
 .regionEntryAction { display: flex; align-items: center; gap: 7px; color: var(--accent); font-size: .79rem; font-weight: 650; }
 .regionEntry:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (hover:hover) and (pointer:fine) { .regionEntry:hover { border-color: var(--accent); } }
 @media (max-width:480px) {
   .regionEntry { margin-block: 26px 30px; }
-  .regionEntryAction { font-size: 0; gap: 0; }
+  .regionEntryActionLabel { display:none; }
 }

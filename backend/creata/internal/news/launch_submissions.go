@@ -21,6 +21,7 @@ func (s *Server) launchSubmissionRoutes() {
 	s.handle("POST "+base+"/account/launch-submissions/{id}/submit", s.submitLaunch)
 	s.handle("GET "+base+"/admin/launch-submissions", s.listLaunchReviewQueue)
 	s.handle("POST "+base+"/admin/launch-submissions/{id}/review", s.reviewLaunchSubmission)
+	s.handle("GET "+launchMediaPath+"/{id}", s.getLaunchMedia)
 }
 
 func submissionResponse(d Doc) Doc {
@@ -126,6 +127,10 @@ func (s *Server) saveLaunchSubmission(w http.ResponseWriter, r *http.Request) er
 	if e != nil {
 		return e
 	}
+	upload, e := decodeLaunchPhotoUpload(input)
+	if e != nil {
+		return e
+	}
 	ctx := r.Context()
 	status := http.StatusCreated
 	var out Doc
@@ -143,6 +148,7 @@ func (s *Server) saveLaunchSubmission(w http.ResponseWriter, r *http.Request) er
 				"url": "", "launchDate": "", "country": "", "categoryId": "", "photo": "",
 			}
 		}
+		previousPhoto := str(out["photo"])
 		for _, field := range launchSubmissionFields {
 			if value, ok := input[field]; ok {
 				if field == "tagline" || field == "description" || field == "team" {
@@ -152,10 +158,16 @@ func (s *Server) saveLaunchSubmission(w http.ResponseWriter, r *http.Request) er
 				out[field] = value
 			}
 		}
+		if upload != nil {
+			out["photo"] = launchMediaURL(str(out["id"]), upload.version)
+		}
 		if e = validateLaunchContent(out, false); e != nil {
 			return e
 		}
-		return saveSubmission(ctx, t, out, u, "save")
+		if e = saveSubmission(ctx, t, out, u, "save"); e != nil {
+			return e
+		}
+		return saveLaunchMedia(ctx, t, out, previousPhoto, upload)
 	})
 	if e != nil {
 		return e

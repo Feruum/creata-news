@@ -27,6 +27,7 @@
 
 .article-autosave-status { color: var(--muted); line-height: 1.4; }
 .article-autosave-status[data-state='error'], .article-autosave-status[data-state='conflict'] { color: var(--color-destructive); }
+.article-translation-notice { width: 100%; color: var(--muted); overflow-wrap: anywhere; }
 
 .article-workspace-controls { align-items: center; }
 .article-workspace-controls > .article-workspace-status {
@@ -34,9 +35,12 @@
   gap: 3px;
   min-width: 0;
 }
+.article-workspace-controls > .article-workspace-status[hidden],
+.article-workspace-controls:has(> .article-workspace-status[hidden]):has(> .article-workspace-actions:empty) { display: none; }
 .article-workspace-status strong { font-size: 13px; font-weight: 600; }
 .article-workspace-status p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
-.article-workspace-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.article-workspace-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+.article-workspace-actions:empty { display: none; }
 .article-workspace-actions .button { white-space: normal; text-align: center; height: auto; min-height: 36px; }
 .article-more-actions { position: relative; }
 .article-more-actions > .button svg { flex-shrink: 0; }
@@ -60,11 +64,13 @@
 
 @media (max-width: 760px) {
   .article-workspace-controls { align-items: stretch; }
-  .article-workspace-actions { justify-content: flex-start; }
+  .article-workspace-actions { justify-content: flex-start; margin-inline-start: 0; }
   .article-action-menu { inset-inline-end: auto; inset-inline-start: 0; }
   .article-workspace-actions .button { min-height: 40px; }
   .article-workspace-compact-head .page-actions { margin-inline-start: 0; }
   .article-workspace[data-embedded='true'] .article-workspace-status:not([data-guidance='conflict']):not([data-guidance='articleManualEditing']):not([data-guidance='articleProcessing']):not([data-guidance='articleProcessingCheck']) > p { display: none; }
+  .article-workspace[data-embedded='true'] .article-workspace-status[data-compact-status='false'],
+  .article-workspace[data-embedded='true'] .article-workspace-controls:has(> .article-workspace-status[data-compact-status='false']):has(> .article-workspace-actions:empty) { display: none; }
   .article-workspace[data-embedded='true'] .article-workspace-controls { gap: 5px; padding: 6px 8px; }
   .article-workspace[data-embedded='true'] .article-workspace-actions .button { min-height: 34px; font-size: 12px; }
 }

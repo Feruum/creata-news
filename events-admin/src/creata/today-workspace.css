@@ -1,17 +1,12 @@
 .today-workspace-intake, .today-article-workspace { min-width:0; }
 .today-workspace-intake[data-editor-open='true'] { margin-bottom:12px; }
-.today-workspace-intake [hidden] { display:none !important; }
 .today-workspace-bar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; margin-bottom:12px; }
-.today-intake-toggle {
-  display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:40px; padding:8px 12px;
-  white-space:nowrap; text-align:start; color:var(--text); background:var(--panel); border:1px solid var(--border);
-  border-radius:8px; cursor:pointer; font:inherit;
-}
-.today-intake-toggle:hover { border-color:var(--muted); }
-.today-intake-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.today-intake-toggle strong { font-size:14px; font-weight:600; }
-.today-intake-toggle > svg { flex-shrink:0; transition:transform 150ms ease; }
-.today-intake-toggle[aria-expanded='true'] > svg { transform:rotate(180deg); }
+.today-intake-toggle { white-space:nowrap; }
+.today-workspace-bar .today-intake-toggle { min-height:40px; }
+.today-import-dialog[hidden] { display:none !important; }
+.today-import-dialog .modal-inner > header { margin-bottom:12px; }
+.today-import-dialog .bulk-intake { padding:0; margin:0; border:0; background:transparent; box-shadow:none; }
+.today-import-dialog .quick-intake { margin-top:16px; margin-bottom:0; }
 .today-workspace-new { min-height:40px; white-space:nowrap; }
 .today-article-switch { display:block; min-width:0; }
 .today-article-switch select { width:100%; min-width:0; min-height:40px; text-overflow:ellipsis; }
@@ -38,8 +33,6 @@
 @media(max-width:760px){
   .today-workspace-bar { grid-template-columns:auto minmax(0,1fr) 40px; gap:6px; }
   .today-intake-toggle { padding:8px; gap:4px; }
-  .today-intake-toggle strong { font-size:12px; }
-  .today-intake-toggle > svg { width:14px; height:14px; }
   .today-article-switch select { font-size:12px; }
   .today-workspace-new { width:40px; padding:0; }
   .today-workspace-new span { display:none; }
@@ -56,4 +49,3 @@
   .today-article-workspace .article-readiness .button { min-height:36px; }
   .today-article-workspace .visual-article-canvas { gap:13px; padding-inline:14px; }
 }
-@media(prefers-reduced-motion:reduce) { .today-intake-toggle > svg { transition:none; } }

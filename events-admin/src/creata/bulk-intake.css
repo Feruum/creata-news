@@ -1,6 +1,5 @@
 .bulk-intake { padding: 20px; margin-bottom: 14px; min-width: 0; }
 .bulk-intake-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.bulk-intake-heading h2 { margin: 0 0 5px; font-size: 20px; line-height: 1.25; letter-spacing: -.025em; }
 .bulk-intake-heading p { color: var(--muted); font-size: 13px; line-height: 1.55; max-width: 640px; margin: 0; }
 .bulk-limit { flex-shrink: 0; font-size: 11px; color: var(--muted); max-width: 165px; line-height: 1.5; text-align: end; }
 .bulk-defaults { display: grid; grid-template-columns: minmax(105px, .7fr) minmax(170px, 1.6fr) minmax(125px, .85fr); gap: 12px; margin: 14px 0 0; }

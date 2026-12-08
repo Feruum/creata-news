@@ -5,6 +5,10 @@ import { ArticleReviewNotes } from './article-review-notes'
 
 const singleSourceNote = 'Single source: editorial verification required / Один источник / Бір дереккөз'
 
+test('manual articles with no review notes do not render an empty panel', () => {
+  expect(renderToStaticMarkup(createElement(ArticleReviewNotes, { notes: ['', '  '], locale: 'ru' }))).toBe('')
+})
+
 test('review keeps the source warning visible and puts each distinct detail in a closed disclosure', () => {
   const comment = 'Уточните, какая версия вышла.'
   const html = renderToStaticMarkup(createElement(ArticleReviewNotes, {

@@ -1,8 +1,9 @@
 import type { Article, Locale, Localized } from './models'
 import { localize } from './i18n'
+import { articlePlainText } from '@creata/contracts'
 export { articleBodyBlocks, safeExternalUrl } from '@creata/contracts'
 export function buildQuery(params: Record<string, string | undefined>) { const query = new URLSearchParams(Object.entries(params).filter((entry): entry is [string,string] => !!entry[1])); return query.size ? `?${query}` : '' }
-export function readingMinutes(body: string) { return Math.max(1, Math.ceil(body.trim().split(/\s+/).filter(Boolean).length / 220)) }
+export function readingMinutes(body: string) { return Math.max(1, Math.ceil(articlePlainText(body).trim().split(/\s+/).filter(Boolean).length / 220)) }
 export function articleReadingMinutes(article: Article, locale: Locale) {
   return article.readingMinutes?.[locale] ?? readingMinutes(localize(article.body, locale))
 }

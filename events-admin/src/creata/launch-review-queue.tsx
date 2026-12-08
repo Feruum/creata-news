@@ -14,6 +14,7 @@ function ReviewSubmission({ item, onClose }: { item: LaunchSubmission; onClose: 
   const client = useQueryClient()
   const categories = useCategories()
   const category = categories.data?.items.find(category => category.id === item.categoryId)
+  const uploadedPhoto=/^\/api\/creata\/v1\/launch-media\/[a-f0-9]{32}\?v=[a-f0-9]{32}$/.test(item.photo)||/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(item.photo)
   const [language, setLanguage] = useState<Locale>(() =>
     item.description[locale].trim() ? locale : locales.find(lang => item.description[lang].trim()) ?? locale)
   const [note, setNote] = useState('')
@@ -43,9 +44,10 @@ function ReviewSubmission({ item, onClose }: { item: LaunchSubmission; onClose: 
           {category && <div><dt><strong>{t('topic')}</strong></dt><dd>{localized(category.name, locale)}</dd></div>}
         </div>
       </dl>
+      {uploadedPhoto&&<figure className="grid gap-2"><figcaption><strong>{t('launchPhoto')}</strong></figcaption><img src={item.photo} alt={t('launchPhoto')} className="w-full max-h-64 object-contain rounded-md border" referrerPolicy="no-referrer"/></figure>}
       <div className="form-actions">
         <ExternalLink href={item.url}>{t('launchWebsite')}</ExternalLink>
-        {item.photo && <ExternalLink href={item.photo}>{t('launchPhoto')}</ExternalLink>}
+        {item.photo && !uploadedPhoto && <ExternalLink href={item.photo}>{t('launchPhoto')}</ExternalLink>}
       </div>
       <Field label={t('launchReviewNote')}>
         <textarea rows={3} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} />

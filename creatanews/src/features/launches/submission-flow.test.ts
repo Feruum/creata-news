@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { ApiError, type LaunchSubmission, type List } from '@creata/contracts'
 import { createPipelineDemo } from '@creata/demo-pipeline'
-import { canSubmitLaunch, persistLaunchSubmission } from './submission-flow'
+import { canSubmitLaunch, launchSubmissionErrors, LaunchPhotoNotSaved, persistLaunchSubmission } from './submission-flow'
 
 const translation = (ru: string) => ({ru, kk:'', en:''})
 const fields = {
@@ -47,4 +47,41 @@ test('review validates name, product URL, launch date, and all three text fields
   expect(canSubmitLaunch({...fields, launchDate:'2026-02-31'})).toBe(false)
   for (const field of ['tagline','description','team']) expect(canSubmitLaunch({...fields, [field]:translation('  ')})).toBe(false)
   expect(canSubmitLaunch({...fields, team:{ru:'',kk:'Жоба тобы',en:''}})).toBe(true)
+})
+
+test('validation identifies the actual invalid and missing fields without requiring a complete draft', () => {
+  expect(launchSubmissionErrors({name:'Test',url:'adsdasd',country:'Anywhere'},true)).toEqual({
+    url:'invalid-url',launchDate:'required',tagline:'required',description:'required',team:'required',
+  })
+  expect(launchSubmissionErrors({name:'Test'},false)).toEqual({})
+  expect(launchSubmissionErrors({...fields,url:'not-a-url',launchDate:'2026-02-31',photo:'not-an-image-url'},false)).toEqual({
+    url:'invalid-url',launchDate:'invalid-date',photo:'invalid-photo',
+  })
+  expect(launchSubmissionErrors({...fields,team:{ru:'',kk:'Команда',en:''},photo:'/api/creata/v1/launch-media/draft?v=version'},true)).toEqual({})
+})
+
+test('an uploaded launch image persists through draft, review and publication in demo', async () => {
+  const demo=createDemo()
+  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/alsAAAAASUVORK5CYII='
+  const saved=await demo.request<LaunchSubmission>(endpoint,{method:'POST',body:JSON.stringify({...fields,photoUpload:image})})
+  expect(saved.photo).toBe(image)
+  expect(saved).not.toHaveProperty('photoUpload')
+  const reviewed=await persistLaunchSubmission({request:demo.request,item:saved,submit:true})
+  const queued=(await demo.request<List<LaunchSubmission>>('/admin/launch-submissions')).items[0]
+  expect(queued.photo).toBe(image)
+  const published=await demo.request<LaunchSubmission>(`/admin/launch-submissions/${reviewed.id}/review`,{method:'POST',body:JSON.stringify({expectedRevision:reviewed.revision,action:'publish'})})
+  expect(demo.getSnapshot().launches.find(item=>item.id===published.id)?.photo).toBe(image)
+})
+
+test('a server that saved a draft but omitted the uploaded image cannot silently complete submission', async()=>{
+  const demo=createDemo()
+  let saved:LaunchSubmission|undefined
+  const request=async<T>(path:string,init?:RequestInit)=>{
+    const body=JSON.parse(String(init?.body||'{}'))
+    delete body.photoUpload
+    return demo.request<T>(path,{...init,body:JSON.stringify(body)})
+  }
+  await expect(persistLaunchSubmission({request,item:null,submit:true,fields:{...fields,photoUpload:'data:image/png;base64,iVBORw0KGgo='},onSaved:item=>{saved=item}})).rejects.toBeInstanceOf(LaunchPhotoNotSaved)
+  expect(saved?.status).toBe('draft')
+  expect((await demo.request<List<LaunchSubmission>>(endpoint)).items).toHaveLength(1)
 })

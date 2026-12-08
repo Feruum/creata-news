@@ -1,19 +1,17 @@
 'use client'
 
-import {ArrowUpRight,CalendarDays} from 'lucide-react'
-import Link from 'next/link'
+import {CalendarDays} from 'lucide-react'
 import {useEffect,useId,useMemo,useState} from 'react'
-import {formatDate,localePath,localize} from '@/lib/i18n'
+import {copy,formatDate} from '@/lib/i18n'
 import type {Locale,Opportunity} from '@/lib/models'
 import {groupUpcomingDeadlines} from './deadline-groups'
-import {opportunityDeadline} from './opportunity-deadline'
-import {opportunityType} from './opportunity-copy'
+import {OpportunityCard} from './opportunity-card'
 import styles from './deadline-navigator.module.css'
 
 const labels={
- ru:{eyebrow:'Календарь возможностей',heading:'Не пропустите дедлайн',intro:'Выберите дату, чтобы посмотреть, какие заявки закрываются в этот день.',choose:'Выбрать дату',dates:'Дат',items:'Возможностей',local:'Дата закрытия заявок'},
- kk:{eyebrow:'Мүмкіндіктер күнтізбесі',heading:'Өтінім мерзімін өткізіп алмаңыз',intro:'Сол күні қандай өтінімдер жабылатынын көру үшін күнді таңдаңыз.',choose:'Күнді таңдау',dates:'Күн',items:'Мүмкіндік',local:'Өтінімдердің жабылу күні'},
- en:{eyebrow:'Opportunity calendar',heading:'Don’t miss a deadline',intro:'Choose a date to see which applications close that day.',choose:'Choose a date',dates:'Dates',items:'Opportunities',local:'Application closing date'},
+ ru:{heading:'Календарь возможностей',choose:'Выбрать дату'},
+ kk:{heading:'Мүмкіндіктер күнтізбесі',choose:'Күнді таңдау'},
+ en:{heading:'Opportunity calendar',choose:'Choose a date'},
 }
 
 const dayDate=(key:string)=>`${key}T12:00:00Z`
@@ -21,8 +19,8 @@ export function DeadlineNavigator({items,locale,initialNow}:{items:Opportunity[]
  const t=labels[locale],heading=useId(),panel=useId()
  const [now,setNow]=useState(initialNow),[selectedKey,setSelectedKey]=useState<string>()
  const groups=useMemo(()=>groupUpcomingDeadlines(items,now),[items,now])
- const selected=groups.find(group=>group.key===selectedKey)||groups[0]
- const total=groups.reduce((count,group)=>count+group.items.length,0)
+ const selected=groups.find(group=>group.key===selectedKey)
+ const visibleItems=selected?.items??items
 
  useEffect(()=>{
   let timer:number
@@ -38,21 +36,25 @@ export function DeadlineNavigator({items,locale,initialNow}:{items:Opportunity[]
   return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',tick)}
  },[items])
 
- if(!selected)return null
- return <section className={styles.calendar} aria-labelledby={heading} data-testid='deadline-navigator' data-single={groups.length===1||undefined}>
-  <div className={styles.top}>
-   <div><p className={styles.eyebrow}><CalendarDays size={15} aria-hidden='true'/>{t.eyebrow}</p><h2 id={heading}>{t.heading}</h2><p className={styles.intro}>{t.intro}</p></div>
-   <div className={styles.stats}><div><strong>{String(groups.length).padStart(2,'0')}</strong><span>{t.dates}</span></div><div><strong>{String(total).padStart(2,'0')}</strong><span>{t.items}</span></div></div>
+ const allLabel=copy[locale].allOpportunities
+ const grid=<div className='prototype-opportunity-grid' id={panel} data-testid='deadline-panel' data-date={selected?.key??'all'}>
+  {visibleItems.map(item=><OpportunityCard key={item.id} opportunity={item} locale={locale}/>)}
+ </div>
+
+ if(!groups.length)return grid
+ return <section className={styles.calendar} aria-labelledby={heading} data-testid='deadline-navigator'>
+  <div className={`${styles.toolbar} prototype-opportunity-scope`}>
+   <h2 id={heading} className={`${styles.heading} h-title`}><CalendarDays size={20} aria-hidden='true'/>{t.heading}</h2>
+   <div className={styles.dates} role='group' aria-label={t.choose} data-testid='deadline-choices'>
+    <button type='button' className={`${styles.date} btn`} data-date='all' aria-pressed={!selected} aria-controls={panel} onClick={()=>setSelectedKey(undefined)}>
+     {allLabel}<small>{items.length}</small>
+    </button>
+    {groups.map(group=><button key={group.key} type='button' className={`${styles.date} btn`} data-date={group.key} aria-pressed={selected?.key===group.key} aria-controls={panel} aria-label={`${formatDate(dayDate(group.key),locale,false,true,'UTC')} · ${group.items.length}`} onClick={()=>setSelectedKey(group.key)}>
+     <time dateTime={group.key}>{formatDate(dayDate(group.key),locale,true,true,'UTC')}</time><small>{group.items.length}</small>
+    </button>)}
+   </div>
   </div>
-  <div className={styles.dates} role='group' aria-label={t.choose} data-testid='deadline-choices'>
-   {groups.map(group=><button key={group.key} type='button' data-date={group.key} aria-pressed={selected.key===group.key} aria-controls={panel} aria-label={`${formatDate(dayDate(group.key),locale,false,true,'UTC')} · ${group.items.length}`} onClick={()=>setSelectedKey(group.key)}>
-    <span className={styles.dot} aria-hidden='true'/><span className={styles.month}>{formatDate(dayDate(group.key),locale,true,true,'UTC').replace(/^\d+ /,'')}</span>
-    <strong>{Number(group.key.slice(-2))}</strong><small>{group.items.length} <span aria-hidden='true'>·</span> {t.items}</small>
-   </button>)}
-  </div>
-  <div className={styles.details} id={panel} data-testid='deadline-panel' data-date={selected.key}>
-   <div className={styles.detailHeading}><span className={styles.eyebrow}>{t.local}</span><h3 aria-live='polite'>{formatDate(dayDate(selected.key),locale,false,true,'UTC')}</h3></div>
-   <ul>{selected.items.map(item=><li key={item.id}><Link href={localePath(locale,`/opportunities/${item.id}`)}><span><strong>{localize(item.title,locale)}</strong><span>{opportunityType(item.type,locale)} · {item.organization}</span></span><span className={styles.deadline}>{opportunityDeadline(item,locale)}<ArrowUpRight size={17} aria-hidden='true'/></span></Link></li>)}</ul>
-  </div>
+  <p className='sr-only' role='status'>{selected?formatDate(dayDate(selected.key),locale,false,true,'UTC'):allLabel} · {visibleItems.length}</p>
+  {grid}
  </section>
 }

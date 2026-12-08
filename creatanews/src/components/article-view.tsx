@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
-import { articlePhotoLayout, storyDevelopmentVisible } from '@creata/contracts'
+import { articlePhotoLayout, htmlArticleSource, storyDevelopmentVisible } from '@creata/contracts'
+import { ArticleBodyBlockView } from '@creata/brand/article-body'
+import { ArticleHtmlFrame } from '@creata/brand/article-html-frame'
 import type { Article,Category,Locale,Opportunity } from '@/lib/models'
 import { copy,formatDate,localePath,localize } from '@/lib/i18n'
 import { articleBodyBlocks,readingMinutes,safeExternalUrl } from '@/lib/content'
@@ -25,7 +27,8 @@ export function ArticleView({article,locale,categories=[],related=[],opportuniti
   const updates = localizedStoryUpdates(storyDevelopmentVisible ? article.storyUpdates : undefined, locale)
   const guide = localizedActionGuide(storyDevelopmentVisible ? article.actionGuide : undefined, locale)
   const story = storyCopy[locale]
-  const blocks = articleBodyBlocks(body)
+  const html = htmlArticleSource(body)
+  const blocks = html === null ? articleBodyBlocks(body) : []
   const photos = articlePhotoLayout(article)
   const sources = article.sources.flatMap(source => {
     const href = safeExternalUrl(source.url)
@@ -34,6 +37,7 @@ export function ArticleView({article,locale,categories=[],related=[],opportuniti
   const contents: { id: string; label: string }[] = []
   if (summary) contents.push({ id: 'article-summary', label: t.articleBrief })
   if (updates.length) contents.push({ id: 'article-timeline', label: story.timeline })
+  if (html !== null) contents.push({ id: 'article-text', label: t.articleText })
   for (const block of blocks) {
     if (block.id) contents.push({ id: block.id, label: block.label || t.articleText })
   }
@@ -57,8 +61,8 @@ export function ArticleView({article,locale,categories=[],related=[],opportuniti
     </aside><div>
     {summary&&<div id='article-summary' className='article-summary'>{summary}</div>}
     {updates.length > 0&&<StoryTimeline updates={updates} articleId={article.id} slug={article.slug} locale={locale} preview={preview}/>}
-    <div className='article-prose'>{blocks.length ? blocks.map(({ text, heading, id }, index) => (
-      heading ? <h2 key={index} id={id} className={styles.proseHeading}>{heading}</h2> : <p key={index} id={id}>{text}</p>
+    <div className={`article-prose ${styles.structuredProse}`} id={html !== null ? 'article-text' : undefined}>{html !== null ? <ArticleHtmlFrame source={html} title={t.articleText} language={locale}/> : blocks.length ? blocks.map((block, index) => (
+      <ArticleBodyBlockView key={index} block={block} headingClassName={styles.proseHeading} idPrefix=''/>
     )) : <p>{t.unavailableTranslation}</p>}</div>
     {photos.inline.map(photo => <ArticlePhotoFigure key={photo.url} photo={photo} locale={locale}/>)}
     {guide&&<ArticleActionGuide guide={guide} locale={locale}/>}

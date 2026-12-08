@@ -1,4 +1,6 @@
-import { articleBodyBlocks, articlePhotoLayout, safeExternalUrl, storyDevelopmentVisible, type Article, type Locale } from '@creata/contracts'
+import { articleBodyBlocks, articlePhotoLayout, htmlArticleSource, safeExternalUrl, storyDevelopmentVisible, type Article, type Locale } from '@creata/contracts'
+import { ArticleBodyBlockView } from '@creata/brand/article-body'
+import { ArticleHtmlFrame } from '@creata/brand/article-html-frame'
 import { formatDate, tr } from './i18n'
 import { ArticlePhotoFigure } from './article-photos'
 import {editorialMediaPreviewURL} from './visual-article-model'
@@ -11,7 +13,8 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
 }) {
   const text = (key: 'title' | 'lead' | 'summary' | 'body' | 'actions') => article[key]?.[language] || ''
   const summary = text('summary'), actions = storyDevelopmentVisible ? text('actions') : ''
-  const blocks = articleBodyBlocks(text('body'))
+  const html = htmlArticleSource(text('body'))
+  const blocks = html === null ? articleBodyBlocks(text('body')) : []
   const { cover, inline } = articlePhotoLayout(article)
   const sources = article.sources?.flatMap(source => {
     const href = safeExternalUrl(source.url)
@@ -32,6 +35,7 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
   const contents: { id: string; label: string }[] = []
   if (summary) contents.push({ id: 'summary', label: tr('articleBrief', language) })
   if (latest) contents.push({ id: 'timeline', label: tr('storyUpdates', language) })
+  if (html !== null) contents.push({ id: 'article-text', label: tr('body', language) })
   for (const block of blocks) {
     if (block.id) contents.push({ id: block.id, label: block.label || tr('body', language) })
   }
@@ -75,9 +79,9 @@ export function ArticleLivePreview({ article, language, label, publicWebsite }: 
         </div>
       </li>)}</ol>
     </section>}
-    <div className='article-live-prose'>
-      {blocks.length ? blocks.map(({ text, heading, id }, index) => (
-        heading ? <h4 key={index} id={`live-${id}`}>{heading}</h4> : <p key={index} id={id ? `live-${id}` : undefined}>{text}</p>
+    <div className='article-live-prose' id={html !== null ? 'live-article-text' : undefined}>
+      {html !== null ? <ArticleHtmlFrame source={html} title={tr('body', language)} language={language}/> : blocks.length ? blocks.map((block, index) => (
+        <ArticleBodyBlockView key={index} block={block} headingAs='h4' idPrefix='live-' resolvePhotoUrl={url=>editorialMediaPreviewURL(url,publicWebsite)}/>
       )) : <p className='muted'>{tr('livePreviewEmpty', language)}</p>}
     </div>
     {inline.map(photo => <ArticlePhotoFigure key={photo.url} photo={{...photo,url:editorialMediaPreviewURL(photo.url,publicWebsite)}} language={language}/>)}

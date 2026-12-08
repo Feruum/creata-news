@@ -31,7 +31,9 @@ func (t *Tx) validateArticleAutosave(ctx context.Context, a Doc) error {
 			}
 			return e
 		}
-		if !has([]string{"failed", "cancelled", "not_configured"}, str(j["status"])) {
+		// Translation fills only missing fields of its exact revision. A later
+		// autosave is allowed to supersede it while the writer keeps editing.
+		if str(j["kind"]) != articleTranslationJob && !has([]string{"failed", "cancelled", "not_configured"}, str(j["status"])) {
 			return errStatus(409, "Article is being processed; explicit manual takeover required")
 		}
 	}

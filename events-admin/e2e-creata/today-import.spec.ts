@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test'
+
+test.skip(process.env.CREATA_QUICK_WORKFLOW_DEMO !== '1', 'Browser-local editorial demo only')
+
+test('Today opens with the work queue, and import opens separately without losing staged materials', async ({ page }) => {
+  await page.goto('/today')
+  const bulk = page.getByTestId('bulk-intake')
+  await expect(page.getByRole('heading', { name: /Рабочая очередь/ })).toBeVisible()
+  await expect(bulk).toBeHidden({ timeout:3000 })
+  const trigger = page.getByTestId('today-intake-toggle')
+  await expect(trigger).toHaveAccessibleName('Импорт')
+  await expect(page.getByTestId('today-new-article')).toBeVisible()
+
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name:'Импорт материалов' })
+  await expect(dialog).toBeVisible()
+  await expect(bulk).toBeVisible()
+  await bulk.getByTestId('bulk-url-input').fill('https://example.org/qa-intake')
+  await bulk.getByTestId('bulk-add-links').click()
+  await expect(bulk.getByTestId('bulk-item')).toHaveCount(1)
+  await dialog.getByRole('button', { name:'Закрыть', exact:true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(bulk).toBeHidden()
+  await expect(page.getByRole('heading', { name:/Рабочая очередь/ })).toBeVisible()
+
+  await trigger.click()
+  await expect(bulk.getByTestId('bulk-item')).toHaveCount(1)
+  await dialog.getByRole('button', { name:'Закрыть', exact:true }).click()
+  await page.setViewportSize({ width:360, height:800 })
+  await expect(trigger).toBeVisible()
+  await expect(page.getByTestId('today-new-article')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  expect(await bulk.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+})

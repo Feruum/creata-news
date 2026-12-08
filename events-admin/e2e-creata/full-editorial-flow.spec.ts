@@ -10,6 +10,7 @@ test('bulk intake → visual editor → autosave → approval → public article
   await page.goto('/today')
   await page.getByLabel('Роль', {exact:true}).selectOption('chief_editor')
   await page.getByRole('button',{name:'Войти в локальной разработке',exact:true}).click()
+  await page.getByTestId('today-intake-toggle').click()
   const bulk = page.getByTestId('bulk-intake')
   await expect(bulk).toBeVisible()
   await bulk.locator('.bulk-defaults select').nth(1).selectOption('ai')

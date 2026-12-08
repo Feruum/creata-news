@@ -89,6 +89,18 @@ describe('visitor-local demo actions',()=>{
   expect((await first<any>('/public/launches/'+launch.slug+'/comments')).items).toHaveLength(1)
   expect((await second<any>('/public/launches/'+launch.slug+'/comments')).items).toHaveLength(0)
  })
+ test('a saved opportunity can still be removed after its source record is deleted',async()=>{
+  const browser=storage(),reader=createDemoRequest(browser)
+  const id='o-creative-start',path=`/account/saved/opportunity/${id}`
+  await reader(path,{method:'POST'})
+  const staff=createPipelineDemo(source as unknown as DemoSeed,browser)
+  await staff.request(`/admin/opportunities/${id}`,{method:'DELETE'})
+  expect(await reader('/account/saved')).toMatchObject({opportunities:[],unavailableOpportunities:[{id,status:'unavailable'}]})
+  expect(await reader(path,{method:'DELETE'})).toEqual({ok:true})
+  expect(await reader(path,{method:'DELETE'})).toEqual({ok:true})
+  expect(await createDemoRequest(browser)('/account/saved')).toMatchObject({opportunities:[],unavailableOpportunities:[]})
+  await expect(reader(path,{method:'POST'})).rejects.toMatchObject({status:404})
+ })
  test('rejects real delivery/admin operations and supports logout/demo login',async()=>{
   const request=createDemoRequest(storage())
   await expect(request('/account/telegram-link',{method:'POST'})).rejects.toThrow()

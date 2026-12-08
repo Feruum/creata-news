@@ -1,5 +1,6 @@
-import { allowedArticleActions, canApproveArticle } from './domain'
-import type { Article, ArticleAction, Job, User } from './types'
+import { allowedArticleActions, articleFields, canApproveArticle } from './domain'
+import { locales } from './i18n'
+import type { Article, ArticleAction, Job, Locale, User } from './types'
 
 export type WorkspaceAction = ArticleAction | 'save' | 'saveAndSubmit'
 export type EditableArticle = Article & { storySlug?: string; activeAIJobId?: string }
@@ -28,11 +29,41 @@ export function articleWorkspaceActions(user: User, article: Article, dirty: boo
 }
 
 export function currentDraftJob(article: EditableArticle, jobs: Job[]): Job | undefined {
+  if (article.activeAIJobId) {
+    return jobs.find(job => ['draft', 'rework', 'translate'].includes(job.kind) && job.id === article.activeAIJobId)
+  }
   if (article.status !== 'writing' && article.status !== 'rework') return undefined
   return jobs.filter(job => ['draft', 'rework'].includes(job.kind) &&
-    (article.activeAIJobId ? job.id === article.activeAIJobId :
-      (job.payload.expectedRevision ?? job.payload.baseRevision) === article.revision))
+    (job.payload.expectedRevision ?? job.payload.baseRevision) === article.revision)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]
+}
+
+const translationFields = ['title', 'lead', 'body', 'summary', 'actions'] as const
+export const articleTranslationDelay = 3500
+
+function hasMissingArticleTranslations(article: Article, source: Locale): boolean {
+  return translationFields.some(field =>
+    !!article[field]?.[source]?.trim() && locales.some(language => language !== source && !article[field]?.[language]?.trim()))
+}
+
+export function automaticTranslationSource(article: Article, preferred: Locale): Locale | undefined {
+  return [preferred, ...locales.filter(language => language !== preferred)].find(language =>
+    !!article.title?.[language]?.trim() && !!article.body?.[language]?.trim() && hasMissingArticleTranslations(article, language))
+}
+
+/** Only the known Hermes merge is safe to rebase over local typing. An edit by
+ * another staff member must still surface the usual revision conflict. */
+export function isTranslationRevision(base: EditableArticle, saved: EditableArticle, job: Job): boolean {
+  if (job.kind !== 'translate' || job.status !== 'succeeded' || job.id !== base.activeAIJobId ||
+    job.payload.expectedRevision !== base.revision || saved.revision !== base.revision + 1 || saved.activeAIJobId ||
+    saved.status !== base.status || saved.publishedRevision !== base.publishedRevision ||
+    saved.approvedRevision !== base.approvedRevision || saved.scheduledAt !== base.scheduledAt || !job.result) return false
+  const expected = { ...base }
+  for (const field of translationFields) {
+    const values = job.result[field]
+    if (values && typeof values === 'object' && !Array.isArray(values)) expected[field] = { ...base[field], ...values }
+  }
+  return JSON.stringify(articleFields(expected)) === JSON.stringify(articleFields(saved))
 }
 
 export async function saveForReview(save: () => Promise<EditableArticle>, submit: (revision: number) => Promise<EditableArticle>): Promise<{ article: EditableArticle; submitError?: unknown }> {

@@ -193,7 +193,7 @@ func slugify(s string) string {
 func clone(d Doc) Doc { b, _ := json.Marshal(d); var c Doc; _ = json.Unmarshal(b, &c); return c }
 func publicArticle(d Doc) Doc {
 	p := clone(d)
-	for _, k := range []string{"leaseToken", "publicationNote", "actorId", "note", "researchBrief", "activeAIJobId", "expectedAIJobId", "storySlug", "approvedBy", "scheduledBy", "correctionKind"} {
+	for _, k := range []string{"leaseToken", "publicationNote", "actorId", "note", "researchBrief", "activeAIJobId", "expectedAIJobId", "generatedTranslations", "storySlug", "approvedBy", "scheduledBy", "correctionKind"} {
 		delete(p, k)
 	}
 	p["reviewNotes"] = []any{}

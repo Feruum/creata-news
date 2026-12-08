@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parseVisualBody, replaceVisualBodyText, insertVisualHeading, coverFromAsset, coverSelectable, editorialMediaPreviewURL, sourceOffset } from './visual-article-model'
+import * as visualModel from './visual-article-model'
 import { articleBodyBlocks, type MediaAsset } from '@creata/contracts'
 
 test('visual editing identifies the same markdown headings as the published article while retaining exact text and separators', () => {
@@ -60,4 +61,44 @@ test('protected newspaper previews use the public gate without rewriting the sto
  expect(editorialMediaPreviewURL(alias,'')).toBe(alias)
  expect(editorialMediaPreviewURL('https://cdn.example.org/media.png','https://creata.test')).toBe('https://cdn.example.org/media.png')
  expect(editorialMediaPreviewURL('/other/media.png','https://creata.test')).toBe('/other/media.png')
+})
+
+test('an inserted library photo separates editable prose without exposing metadata as a text field', () => {
+  const photo = { assetId: 'park-photo', url: '/media/park.jpg', caption: 'City park', credit: 'Photographer', rights: 'Permission' }
+  const line = `<!--creata-inline-photo:v1 ${JSON.stringify(photo)}-->`
+  const body = `First paragraph.\r\n\r\n${line}\r\n\r\nSecond paragraph.`
+  const blocks = parseVisualBody(body)
+  expect(blocks.map(block => block.kind)).toEqual(['prose', 'photo', 'prose'])
+  expect(blocks[1].photo).toEqual(photo)
+  expect(blocks[0].text).toBe('First paragraph.')
+  expect(blocks[2].text).toBe('Second paragraph.')
+  expect(replaceVisualBodyText(body, blocks[0], 'Revised first paragraph.')).toBe(body.replace('First paragraph.', 'Revised first paragraph.'))
+  expect(replaceVisualBodyText(body, blocks[2], 'Revised second paragraph.')).toBe(body.replace('Second paragraph.', 'Revised second paragraph.'))
+})
+
+test('a photo inserted at a paragraph boundary or from inside a paragraph keeps all original text', () => {
+  const photo = { assetId: 'park-photo', url: '/media/park.jpg', caption: 'City park', credit: 'Photographer', rights: 'Permission' }
+  const body = 'First paragraph.\r\n\r\nSecond paragraph.'
+  const line = `<!--creata-inline-photo:v1 ${JSON.stringify(photo)}-->`
+  expect(typeof visualModel.insertVisualPhoto).toBe('function')
+  for (const caret of [body.indexOf('Second'), body.indexOf('paragraph')]) {
+    const result = visualModel.insertVisualPhoto(body, caret, photo)
+    expect(articleBodyBlocks(result.body).map(block => block.kind==='photo' ? block.photo : block.text)).toEqual(['First paragraph.', photo, 'Second paragraph.'])
+    const image = parseVisualBody(result.body).find(block=>block.kind==='photo')!
+    expect(result.body.slice(image.start,image.end)).toBe(line)
+    expect(result.nextProseStart).toBe(image.end)
+    expect(result.body.replace(/\r\n/g,'')).not.toContain('\n')
+    expect(visualModel.removeVisualPhoto(result.body,image)).toBe(body)
+  }
+})
+
+test('adding a photo to the end leaves an editable next paragraph and removing it preserves the prose', () => {
+  const photo = { assetId: 'park-photo', url: '/media/park.jpg', caption: 'City park', credit: 'Photographer', rights: 'Permission' }
+  expect(typeof visualModel.insertVisualPhoto).toBe('function')
+  const result=visualModel.insertVisualPhoto('Text',4,photo)
+  const blocks=parseVisualBody(result.body)
+  expect(blocks.map(block=>block.kind)).toEqual(['prose','photo','prose'])
+  expect(blocks[2].start).toBe(result.nextProseStart)
+  expect(articleBodyBlocks(replaceVisualBodyText(result.body,blocks[2],'More text.')).map(block=>block.kind==='photo'?'photo':block.text)).toEqual(['Text','photo','More text.'])
+  expect(visualModel.removeVisualPhoto(result.body,blocks[1])).toBe('Text')
 })

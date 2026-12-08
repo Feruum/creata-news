@@ -1,7 +1,7 @@
 import { ReleaseKindField } from './release-kind-field'
 import { PublicationPostizOptions, PostizDeliveries } from './postiz'
 import type { schemas } from '@creata/contracts'
-import {applicationUrls} from './demo'
+import {adminDemo, applicationUrls} from './demo'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,7 +22,7 @@ import { ArticleStoryFields } from './article-story-fields'
 import { ArticleFollowUp } from './article-follow-up'
 import { articleFollowUpKey, storyFollowUpsKey } from './story-follow-up'
 import { revisionFields, revisionLines, type RevisionField, type RevisionLine } from './revision-comparison'
-import { articleWorkspaceActions, currentDraftJob, saveForReview, serverRevisionChanged, type EditableArticle } from './article-workflow'
+import { articleTranslationDelay, articleWorkspaceActions, automaticTranslationSource, currentDraftJob, isTranslationRevision, saveForReview, serverRevisionChanged, type EditableArticle } from './article-workflow'
 import { articleAutosaveDelay, canAutosaveDraft, mergeAutosaveArticle } from './article-autosave'
 import './article-workspace.css'
 
@@ -127,11 +127,14 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const navigation=useBlocker({shouldBlockFn:()=>dirty,enableBeforeUnload:dirty,disabled:!dirty,withResolver:true})
  const serverChanged=serverRevisionChanged(initial,incoming)
  const user=session!.user!
- const checkingDraft=initial.status==='writing'||initial.status==='rework'
- const jobs=useQuery({queryKey:['article-research',initial.id],queryFn:()=>api<List<Job>>(`/admin/articles/${encodeURIComponent(initial.id)}/research`),enabled:checkingDraft})
+ const checkingDraft=initial.status==='writing'||initial.status==='rework'||!!initial.activeAIJobId
+ const jobs=useQuery({queryKey:['article-research',initial.id],queryFn:()=>api<List<Job>>(`/admin/articles/${encodeURIComponent(initial.id)}/research`),enabled:checkingDraft,refetchInterval:initial.activeAIJobId?3000:false})
  const currentJob=currentDraftJob(initial,jobs.data?.items??[])
+ const translationJob=currentJob?.kind==='translate'?currentJob:undefined
  const processingUnknown=checkingDraft&&(!jobs.data||!!jobs.error||currentJob?.status==='succeeded'||(!currentJob&&(jobs.isFetching||!!initial.activeAIJobId)))
- const processing=processingUnknown||currentJob?.status==='queued'||currentJob?.status==='running'
+ const aiBusy=processingUnknown||currentJob?.status==='queued'||currentJob?.status==='running'
+ const translationWork=!!translationJob&&aiBusy
+ const processing=aiBusy&&!translationJob
  const [releaseKind,setReleaseKind]=useState('')
  const releaseChoice=Boolean(session?.capabilities?.p0ReleaseMode)&&(action==='unpublish'||((action==='publish'||action==='schedule')&&!!initial.publishedRevision&&initial.publishedRevision!==initial.revision))
  const workflow=articleWorkspaceActions(user,initial,dirty,processing,manualTakeover,Boolean(session?.capabilities?.p0ReleaseMode))
@@ -141,25 +144,29 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const applySaved=(saved:EditableArticle)=>{
    setInitial(saved);setArticle(structuredClone(saved));setMedia(saved.media||{url:'',caption:'',credit:'',rights:''});setManualTakeover(false);setConfirmTakeover(false)
  }
+ const mergeSaved=(saved:EditableArticle,sent:EditableArticle)=>{
+   setInitial(saved);setArticle(latest=>mergeAutosaveArticle(latest,sent,saved))
+   const emptyMedia={url:'',caption:'',credit:'',rights:''}
+   setMedia(latest=>JSON.stringify(latest)===JSON.stringify(sent.media??emptyMedia)?saved.media??emptyMedia:latest)
+ }
  const writeLock=useRef(false)
  const autosave=useMutation({mutationFn:async(sent:EditableArticle)=>{
    await client.cancelQueries({queryKey:['article',sent.id]})
    return api<EditableArticle>(`/admin/articles/${encodeURIComponent(sent.id)}`,{method:'PATCH',body:JSON.stringify({...articleFields(sent),expectedRevision:sent.revision,autosave:true})})
  },onSuccess:(saved,sent)=>{
-   setInitial(saved);setArticle(latest=>mergeAutosaveArticle(latest,sent,saved))
-   const emptyMedia={url:'',caption:'',credit:'',rights:''}
-   setMedia(latest=>JSON.stringify(latest)===JSON.stringify(sent.media??emptyMedia)?saved.media??emptyMedia:latest)
+   mergeSaved(saved,sent)
    // A fetch may already have observed another edit after this response was
    // committed. Don't replace that newer revision with the request result.
    client.setQueryData<EditableArticle>(['article',saved.id],current=>current&&current.revision>=saved.revision?current:saved)
    void client.invalidateQueries({queryKey:['article',saved.id]});void client.invalidateQueries({queryKey:['articles']});void client.invalidateQueries({queryKey:['revisions',saved.id]})
  },onSettled:()=>{writeLock.current=false}})
- const onSuccess=(saved:EditableArticle)=>{
+ const syncSaved=(saved:EditableArticle)=>{
    void client.invalidateQueries({queryKey:['article-research',saved.id]})
    applySaved(saved);client.setQueryData(['article',saved.id],saved)
    void client.invalidateQueries({queryKey:['article',saved.id]});void client.invalidateQueries({queryKey:['postiz-deliveries',saved.id]});void client.invalidateQueries({queryKey:['articles']});void client.invalidateQueries({queryKey:['analytics']});void client.invalidateQueries({queryKey:['revisions',saved.id]});void client.invalidateQueries({queryKey:articleFollowUpKey(saved.id)});void client.invalidateQueries({queryKey:storyFollowUpsKey})
-   toast(t('saved'));setAction(null);setNote('');setSubmitError(null);setMoreActions(false);autosave.reset()
+   setAction(null);setNote('');setSubmitError(null);setMoreActions(false);autosave.reset()
  }
+ const onSuccess=(saved:EditableArticle)=>{syncSaved(saved);toast(t('saved'))}
  const save=useMutation({mutationFn:async(submit:boolean)=>{
    await client.cancelQueries({queryKey:['article',article.id]})
    const patch=()=>api<EditableArticle>(`/admin/articles/${encodeURIComponent(article.id)}`,{method:'PATCH',body:JSON.stringify({...articleFields(article),expectedRevision:initial.revision})})
@@ -169,13 +176,26 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
    await client.cancelQueries({queryKey:['article',article.id]})
    return api<EditableArticle>(`/admin/articles/${encodeURIComponent(article.id)}/actions`,{method:'POST',body:JSON.stringify({action,recallKind:releaseChoice&&action==='unpublish'?releaseKind:undefined,correctionKind:releaseChoice&&action!=='unpublish'?releaseKind:undefined,expectedRevision:initial.revision,postizTargets:(action==='publish'||action==='schedule')?postizTargets:undefined,note:note.trim()||undefined,scheduledAt:action==='schedule'&&schedule?new Date(schedule).toISOString():undefined})})
  },onSuccess,onSettled:()=>{writeLock.current=false}})
+ const translation=useMutation({mutationFn:async({source,baseArticle}:{source:Locale;baseArticle:EditableArticle})=>{
+   await client.cancelQueries({queryKey:['article',baseArticle.id]})
+   return api<EditableArticle>(`/admin/articles/${encodeURIComponent(baseArticle.id)}/translate`,{method:'POST',body:JSON.stringify({expectedRevision:baseArticle.revision,sourceLocale:source})})
+ },retry:(count,error)=>count<1&&(!(error instanceof ApiError)||error.status>=500),onSuccess:(saved,{baseArticle})=>{
+   // A stopped job can be retried with its original ID. Do not use the
+   // previous terminal status while refetching the newly queued job.
+   client.setQueryData<List<Job>>(['article-research',saved.id],previous=>previous&&({...previous,items:previous.items.filter(job=>job.id!==saved.activeAIJobId)}))
+   mergeSaved(saved,baseArticle)
+   client.setQueryData<EditableArticle>(['article',saved.id],current=>current&&current.revision>saved.revision?current:saved)
+   void client.invalidateQueries({queryKey:['article-research',saved.id]});void client.invalidateQueries({queryKey:['article',saved.id]})
+ },onError:(_error,{baseArticle})=>{
+   void client.invalidateQueries({queryKey:['article',baseArticle.id]});void client.invalidateQueries({queryKey:['article-research',baseArticle.id]})
+ },onSettled:()=>{writeLock.current=false}})
  const upload=useMutation({mutationFn:async(file:File)=>{const form=new FormData();form.set('file',file);form.set('credit',media.credit);form.set('rights',media.rights);form.set('caption',media.caption);return api<Media>('/admin/media',{method:'POST',body:form})},onSuccess:data=>{const value={...media,...data};setMedia(value);setArticle(prev=>({...prev,media:value}));toast(t('saved'))}})
  const update=(key:string,value:unknown)=>setArticle(prev=>({...prev,[key]:value}));const updateText=(key:'title'|'lead'|'body'|'summary'|'actions',value:string)=>setArticle(prev=>({...prev,[key]:{...(prev[key]||emptyText()),[lang]:value}}))
- const hardPending=save.isPending||act.isPending||upload.isPending||reloading
+ const hardPending=save.isPending||act.isPending||upload.isPending||translation.isPending||reloading
  const pending=hardPending||autosave.isPending
  const failure=save.error||act.error||submitError||reloadError||autosave.error
  const conflict=failure instanceof ApiError&&failure.status===409
- const blocked=pending||serverChanged||conflict||processing
+ const blocked=pending||serverChanged||conflict||aiBusy
  const saveBlocked=pending||serverChanged||conflict||(processing&&!manualTakeover)
  const canEdit=workflow.canEdit
  const editDisabled=!canEdit||hardPending||(processing&&!manualTakeover)
@@ -183,6 +203,23 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const updates=article.storyUpdates ?? []
  const updateDateMissing=storyDevelopmentVisible&&updates.some(update=>!update.occurredAt)
  const autosaveEligible=canAutosaveDraft(initial,canEdit,processing,manualTakeover)
+ const translationAvailable=!adminDemo&&canAutosaveDraft(initial,canEdit,false,false)
+ const translationSource=automaticTranslationSource(initial,lang)
+ const translating=translation.isPending||translationWork
+ const translationNotice:CopyKey|undefined=translationJob?.requiresAIReconciliation?'articleTranslationReconciliation':translationJob?.status==='not_configured'?'articleTranslationNotConfigured':translationJob?.status==='failed'||translationJob?.status==='cancelled'||translation.isError&&translation.variables?.baseArticle.revision===initial.revision?'articleTranslationFailed':undefined
+ const visibleTranslationNotice=translating?undefined:translationNotice
+ const missingManualTranslations=!translationAvailable&&missingTranslations.length>0
+ const canAutoTranslate=translationAvailable&&autosaveEligible&&!!translationSource&&!dirty&&!pending&&!serverChanged&&!conflict&&!aiBusy&&!action&&navigation.status!=='blocked'&&!updateDateMissing&&(!translationJob||translationJob.status==='not_configured')&&!translationJob?.requiresAIReconciliation
+ const attemptedTranslations=useRef(new Set<number>())
+ useEffect(()=>{
+   if(!canAutoTranslate||!translationSource||attemptedTranslations.current.has(initial.revision))return
+   const timer=window.setTimeout(()=>{
+     if(writeLock.current)return
+     attemptedTranslations.current.add(initial.revision);writeLock.current=true
+     translation.mutate({source:translationSource,baseArticle:initial})
+   },articleTranslationDelay)
+   return()=>window.clearTimeout(timer)
+ },[canAutoTranslate,translationSource,initial.revision])
  const canStartAutosave=autosaveEligible&&dirty&&!pending&&!serverChanged&&!conflict&&!action&&navigation.status!=='blocked'&&!updateDateMissing
  const startAutosave=()=>{
    if(!canStartAutosave||writeLock.current)return
@@ -203,33 +240,42 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  const splitPreview=wide&&livePreview
  const primary=workflow.primary
  const actionLabel=(value:ArticleAction)=>t(value==='rework'?'requestRework':value)
+ const translationRequired=(value:ArticleAction)=>missingTranslations.length>0&&['approve','publish','schedule'].includes(value)
  const beginAction=(value:ArticleAction)=>{
-   if(blocked||dirty)return
-   act.reset();save.reset();setSubmitError(null);setAction(value);setReleaseKind('');setNote('');setSchedule('');setPostizTargets(initial.status==='scheduled'?undefined:[]);setMoreActions(false)
+   if(blocked||dirty||translationRequired(value))return
+   act.reset();save.reset();translation.reset();setSubmitError(null);setAction(value);setReleaseKind('');setNote('');setSchedule('');setPostizTargets(initial.status==='scheduled'?undefined:[]);setMoreActions(false)
  }
  const saveChanges=(submit:boolean)=>{
    if(saveBlocked||!canEdit||!dirty||updateDateMissing||writeLock.current)return
    writeLock.current=true
-   act.reset();autosave.reset();setSubmitError(null);save.mutate(submit);setMoreActions(false)
+   act.reset();autosave.reset();translation.reset();setSubmitError(null);save.mutate(submit);setMoreActions(false)
  }
  const reloadSaved=async()=>{
    setReloading(true);setReloadError(null)
-   try{const saved=await reload();applySaved(saved);save.reset();act.reset();autosave.reset();setSubmitError(null);setAction(null)}
+   try{const saved=await reload();applySaved(saved);save.reset();act.reset();autosave.reset();translation.reset();setSubmitError(null);setAction(null)}
    catch(error){setReloadError(error)}
    finally{setReloading(false)}
  }
- // A clean workspace follows incoming server revisions; dirty text is never
- // remounted or silently rebased. The original revision remains the save gate.
+ // A known translation can merge into local typing. Other concurrent staff
+ // edits still require explicit conflict resolution.
+ const translatedRevision=!!translationJob&&isTranslationRevision(initial,incoming,translationJob)
  useEffect(()=>{
-   if(serverChanged&&!dirty&&!pending&&!action&&!conflict)applySaved(incoming)
- },[serverChanged,incoming,dirty,pending,action,conflict])
+   if(!serverChanged||pending||action)return
+   if(translatedRevision){
+     mergeSaved(incoming,initial);autosave.reset();save.reset();setSubmitError(null);setReloadError(null)
+   }else if(!dirty&&!conflict)applySaved(incoming)
+ },[serverChanged,incoming,dirty,pending,action,conflict,translatedRevision])
  const refreshedJobs=useRef(new Set<string>())
  useEffect(()=>{
    if(currentJob?.status!=='succeeded'||refreshedJobs.current.has(currentJob.id))return
    refreshedJobs.current.add(currentJob.id)
    void reload().catch(setReloadError)
  },[currentJob?.id,currentJob?.status,reload])
- const guidance:CopyKey=conflict||serverChanged?'conflict':processing&&manualTakeover?'articleManualEditing':processingUnknown?'articleProcessingCheck':processing?'articleProcessing':dirty?(primary==='saveAndSubmit'?'articleUnsaved':'articleSaveBeforeApproval'):primary==='submit'?'articleReadyForReview':primary==='approve'?'articleReadyForApproval':primary==='publish'?'articleAwaitingPublication':initial.status==='published'?'articleCurrentPublished':initial.status==='review'||initial.status==='approved'||initial.status==='scheduled'?'articleAwaitingReview':'articleReadOnly'
+ const guidance:CopyKey|undefined=conflict||serverChanged?'conflict':processing&&manualTakeover?'articleManualEditing':processingUnknown&&!translationJob?'articleProcessingCheck':processing?'articleProcessing':dirty?(primary==='saveAndSubmit'?'articleUnsaved':'articleSaveBeforeApproval'):translating?undefined:primary==='submit'?'articleReadyForReview':primary==='approve'?(translationRequired('approve')?(translationAvailable?undefined:'completeTranslations'):'articleReadyForApproval'):primary==='publish'?'articleAwaitingPublication':initial.status==='published'?'articleCurrentPublished':initial.status==='review'||initial.status==='approved'||initial.status==='scheduled'?'articleAwaitingReview':'articleReadOnly'
+ const autosaveNeedsAttention=autosaveState==='error'||autosaveState==='conflict'
+ const showSavedIndicator=!embedded&&save.isSuccess&&!dirty&&submitError==null
+ const showStatus=!!guidance||autosaveNeedsAttention||updateDateMissing||showSavedIndicator
+ const showCompactStatus=autosaveNeedsAttention||updateDateMissing||guidance==='conflict'||guidance==='articleManualEditing'||guidance==='articleProcessing'||guidance==='articleProcessingCheck'
  const backLabel=t(embedded?'articleWorkspaceBackToday':'back')
  const backLink=<Link to={backTo} search={backSearch} className='back-link' aria-label={backLabel} title={backLabel}><ArrowLeft size={15}/><span>{backLabel}</span></Link>
  const compactTabs={ru:{sources:'Источники',text:'Текст',media:'Медиа и настройки',story:t('storyDevelopment')},kk:{sources:'Дереккөздер',text:'Мәтін',media:'Медиа және баптаулар',story:t('storyDevelopment')},en:{sources:'Sources',text:'Copy',media:'Media & settings',story:t('storyDevelopment')}}[locale]
@@ -253,8 +299,8 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
      <Button type='button' variant='secondary' className='small' aria-expanded={livePreview}
        aria-controls={livePreview?'article-live-preview':undefined} onClick={togglePreview}>{t('livePreview')}</Button>
    </header>
-   {!storyTab&&!!missingTranslations.length&&<section className='article-readiness' aria-label={t('publicationReadiness')}>
-     <p>{t('completeTranslations')}</p>
+   {!storyTab&&(missingManualTranslations||visibleTranslationNotice)&&<section className='article-readiness' aria-label={t('publicationReadiness')}>
+     {missingManualTranslations&&<><p>{t('completeTranslations')}</p>
      <ul>{missingTranslations.map(({language,fields})=>{
        const languageLabel=language==='kk'?'ҚАЗ':language.toUpperCase()
        const missingFields=fields.map(field=>t(field)).join(', ')
@@ -263,7 +309,8 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
            onClick={()=>setLang(language)}>{languageLabel}</Button>
          <span>{missingFields}</span>
        </li>
-     })}</ul>
+     })}</ul></>}
+     {visibleTranslationNotice&&<small role='status' className='article-translation-notice'>{t(visibleTranslationNotice)}</small>}
    </section>}
    <div className={splitPreview?'article-editor-split':undefined}>
      {storyTab ? <div className='form-stack'>
@@ -285,31 +332,31 @@ function ArticleEditorForm({incoming,reload,lang,setLang,tab,setTab,livePreview,
  <section className='panel'><h2>{t('settings')}</h2><div className='form-stack'><Field label={t('layer')}><select disabled={editDisabled} value={article.layer} onChange={e=>update('layer',e.target.value)}><option value='world'>{t('world')}</option><option value='eco'>{t('eco')}</option></select></Field><Field label={t('topic')}><select disabled={editDisabled} value={article.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value=''>{t('select')}</option>{categories.data?.items.map(c=><option key={c.id} value={c.id}>{localized(c.name,locale)}</option>)}</select></Field><Field label={t('author')}><select disabled={editDisabled} value={article.authorId} onChange={e=>update('authorId',e.target.value)}><option value=''>{t('select')}</option>{authors.data?.items.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field><Field label={t('editor')}><select disabled={editDisabled} value={(article as Article&{editorId?:string}).editorId||''} onChange={e=>update('editorId',e.target.value)}><option value=''>{t('select')}</option>{staff.data?.items.filter(u=>u.roles.includes('chief_editor')||(u.roles.includes('editor')&&u.verticals.includes(article.categoryId))).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></Field><Field label={t('region')}><input disabled={editDisabled} value={article.region} onChange={e=>update('region',e.target.value)}/></Field><Field label={t('tags')}><input disabled={editDisabled} value={article.tags?.join(', ')||''} onChange={e=>update('tags',csv(e.target.value))}/></Field><Field label={t('slug')} hint={initial.storySlug?t('storySlugLocked'):undefined}><input disabled={editDisabled||!!initial.storySlug} value={article.slug} onChange={e=>update('slug',e.target.value)}/></Field></div></section></aside></div>
  {(canEdit||user.roles.includes('admin'))&&<PostizDeliveries articleId={initial.id}/>}
  <footer className='editor-controls article-workspace-controls'>
-   <div className='article-workspace-status' data-guidance={guidance}>
-     <strong>{t('articleNextStep')}</strong>
-     <p aria-live='polite'>{t(guidance)}</p>
-     <small role='status' data-testid='article-autosave-status' data-state={autosaveState} className='article-autosave-status'>
-       {t(({waiting:'articleAutosaveWaiting',saving:'articleAutosaving',saved:'articleAutosaved',error:'articleAutosaveFailed',conflict:'articleAutosaveConflict',disabled:'articleAutosaveDisabled'} as const)[autosaveState])}
+   <div className='article-workspace-status' data-guidance={guidance} data-compact-status={showCompactStatus} hidden={!showStatus}>
+     {guidance&&<><strong>{t('articleNextStep')}</strong>
+     <p aria-live='polite'>{t(guidance)}</p></>}
+     <small role={autosaveNeedsAttention?'status':undefined} data-testid='article-autosave-status' data-state={autosaveState} className='article-autosave-status' hidden={!autosaveNeedsAttention}>
+       {autosaveNeedsAttention&&t(autosaveState==='error'?'articleAutosaveFailed':'articleAutosaveConflict')}
      </small>
      {updateDateMissing&&<small id='story-update-date-required' className='muted'>{t('storyUpdateDateRequired')}</small>}
-     {save.isSuccess&&!dirty&&submitError==null&&<SavedIndicator/>}
+     {showSavedIndicator&&<SavedIndicator/>}
    </div>
    <div className='article-workspace-actions'>
      {autosaveState==='error'&&canStartAutosave&&<Button type='button' variant='secondary' onClick={()=>{autosave.reset();startAutosave()}}>{t('articleAutosaveRetry')}</Button>}
-     {processing&&jobs.error&&<Button type='button' variant='secondary' disabled={jobs.isFetching||pending} onClick={()=>void jobs.refetch()}>{t('articleRetryProcessing')}</Button>}
+     {aiBusy&&(!!jobs.error||reloadError!=null)&&<Button type='button' variant='secondary' disabled={jobs.isFetching||pending} onClick={()=>reloadError!=null?void reloadSaved():void jobs.refetch()}>{t('articleRetryProcessing')}</Button>}
      {processing&&canEdit&&!manualTakeover&&<Button type='button' variant='secondary' disabled={pending||serverChanged||conflict} onClick={()=>setConfirmTakeover(true)}>{t('articleManualTakeover')}</Button>}
      {workflow.secondary.length>0&&<div className='article-more-actions'>
        <Button type='button' variant='secondary' aria-expanded={moreActions} aria-controls='article-action-menu' onClick={()=>setMoreActions(value=>!value)}>{t('articleMoreActions')}<ChevronDown size={14}/></Button>
        {moreActions&&<div className='article-action-menu' id='article-action-menu'>
          {workflow.secondary.map(value=><Button key={value} type='button' variant={value==='reject'||value==='unpublish'?'danger':'secondary'}
-           disabled={dirty||blocked} onClick={()=>beginAction(value)}>{actionLabel(value)}</Button>)}
+           disabled={dirty||blocked||translationRequired(value)} onClick={()=>beginAction(value)}>{actionLabel(value)}</Button>)}
        </div>}
      </div>}
      {primary==='save'||primary==='saveAndSubmit'
        ? <Button type='button' disabled={saveBlocked||updateDateMissing} aria-describedby={updateDateMissing?'story-update-date-required':undefined} onClick={()=>saveChanges(primary==='saveAndSubmit')}>
            <Save size={14}/>{save.isPending?t('saving'):t(primary==='save'?'save':'articleSaveAndSubmit')}
          </Button>
-       : primary&&<Button type='button' disabled={blocked} onClick={()=>beginAction(primary)}>{actionLabel(primary)}</Button>}
+       : primary&&<Button type='button' disabled={blocked||translationRequired(primary)} onClick={()=>beginAction(primary)}>{actionLabel(primary)}</Button>}
      {!embedded&&!dirty&&canEdit&&primary!=='save'&&primary!=='saveAndSubmit'&&<Button type='button' variant='ghost' disabled>{t('save')}</Button>}
    </div>
  </footer>

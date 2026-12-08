@@ -46,6 +46,8 @@ func aiJobPhase(job Doc, phase string) bool {
 		return phase == "classification"
 	case "draft", "rework":
 		return has([]string{"research", "draft", "review"}, phase)
+	case articleTranslationJob:
+		return phase == articleTranslationPhase
 	}
 	return false
 }

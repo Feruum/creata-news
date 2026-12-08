@@ -1,6 +1,7 @@
 import type { Author, Launch, MediaAsset, NewspaperIssue, NewspaperPublication, Opportunity, SitePage, User } from '@creata/contracts'
 import { clone, expected, fail, find, list, localized, pick, requireRole, validUrl, type Body, type Context } from './model'
 import { followedStoryRequest } from './story-content'
+import { articleReferencesInlinePhoto } from './inline-article-photo'
 
 const roles=['reader','author','editor','chief_editor','admin']
 const adminTheme=(value:unknown):'light'|'dark'|'cats'=>value==='dark'||value==='cats'?value:'light'
@@ -40,9 +41,18 @@ export function auth(c:Context,method:string,p:string[],body:Body):unknown|undef
 }
 function publication(c:Context,issue:NewspaperIssue):NewspaperPublication {
  const {items,...rest}=issue;const entries=items.map(item=>{const article=c.state.publications[item.articleId];if(!article)fail(409,'В выпуск можно включить только опубликованные материалы');return {id:item.id,articleId:item.articleId,article:clone(article),photo:clone(item.photo??article.media??{url:'',caption:'',credit:'',rights:'Demo only'})}})
- return {...clone(rest),publishedRevision:issue.revision,pages:entries.length+1,entries,format:'managed'}
+ // Managed editions render one sheet per entry; the masthead is part of
+ // the first sheet rather than a separate cover page (same as the API).
+ return {...clone(rest),publishedRevision:issue.revision,pages:entries.length,entries,format:'managed'}
 }
-function referenced(c:Context,asset:MediaAsset) {const references:Array<{kind:string;id:string}>=[];for(const a of c.state.articles)if(a.media?.url===asset.url)references.push({kind:'article',id:a.id});for(const n of c.state.newspapers)if(n.cover.url===asset.url||n.items.some(i=>i.photo?.url===asset.url))references.push({kind:'newspaper',id:n.id});return {...asset,referenced:!!references.length,references}}
+function referenced(c:Context,asset:MediaAsset) {
+ const references:Array<{kind:string;id:string}>=[]
+ const articleIds=new Set(c.state.articles.filter(a=>a.media?.url===asset.url||articleReferencesInlinePhoto(a,asset)).map(a=>a.id))
+ for(const a of [...Object.values(c.state.publications),...Object.values(c.state.revisions).flat()])if(articleReferencesInlinePhoto(a,asset))articleIds.add(a.id)
+ for(const id of articleIds)references.push({kind:'article',id})
+ for(const n of c.state.newspapers)if(n.cover.url===asset.url||n.items.some(i=>i.photo?.url===asset.url))references.push({kind:'newspaper',id:n.id})
+ return {...asset,referenced:!!references.length,references}
+}
 type PreparedUpload=Pick<MediaAsset,'url'|'credit'|'rights'|'caption'|'mime'|'bytes'>
 /** Finish asynchronous file IO before a mutation captures browser state. */
 export async function prepareMediaUpload(form:FormData):Promise<PreparedUpload> {
@@ -91,7 +101,7 @@ export function auxiliary(c:Context,method:string,p:string[],body:Body,q:URLSear
  if(p[1]==='media') {
   if(method==='GET'&&p.length===2){const search=q.get('q')?.toLowerCase()??'';return {...list(s.media.map(m=>referenced(c,m)).filter(m=>[m.caption,m.credit,m.rights,m.url].join(' ').toLowerCase().includes(search))),acceptedTypes:['image/jpeg','image/png','image/webp','image/gif','image/avif']}}
   if(method==='POST'&&p[2]==='cleanup'){requireRole(s,['chief_editor','admin']);const unused=s.media.filter(m=>!referenced(c,m).referenced);for(const m of unused)s.deleted.push(`media:${m.id}`);s.media=s.media.filter(m=>referenced(c,m).referenced);c.audit('media_cleanup','media',{removed:unused.length});return {removed:unused.length,remaining:s.media.length}}
-  if(p[2]){const m=find(s.media,p[2]);if(method==='PATCH'&&p.length===3){requireRole(s,['chief_editor','admin','editor','author']);expected(m,body);Object.assign(m,pick(body,['caption','credit','rights']));m.revision++;if(body.confirmRights)m.needsRightsReview=false;c.audit('media_updated',m.id);return referenced(c,m)}if(method==='DELETE'&&p.length===3){requireRole(s,['chief_editor','admin','editor']);expected(m,body);if(referenced(c,m).referenced)fail(409,'Изображение используется в материале или выпуске');s.media=s.media.filter(x=>x.id!==m.id);s.deleted.push(`media:${m.id}`);c.audit('media_deleted',m.id);return {deleted:true}}}
+  if(p[2]){const m=find(s.media,p[2]);if(method==='PATCH'&&p.length===3){requireRole(s,['chief_editor','admin','editor']);expected(m,body);Object.assign(m,pick(body,['caption','credit','rights']));m.revision++;if(body.confirmRights)m.needsRightsReview=false;c.audit('media_updated',m.id);return referenced(c,m)}if(method==='DELETE'&&p.length===3){requireRole(s,['chief_editor','admin','editor']);expected(m,body);if(referenced(c,m).referenced)fail(409,'Изображение используется в материале или выпуске');s.media=s.media.filter(x=>x.id!==m.id);s.deleted.push(`media:${m.id}`);c.audit('media_deleted',m.id);return {deleted:true}}}
  }
  if(p[1]==='newspapers') {
   if(method==='GET'&&p.length===2)return list(s.newspapers)

@@ -68,6 +68,29 @@
   line-height: 1.25;
 }
 
+.structuredProse :is(ul, ol, blockquote) {
+  margin-block: 0 25px;
+  font-family: var(--font-text);
+  font-size: clamp(18px, 2vw, 21px);
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.structuredProse ul { list-style: disc; padding-inline-start: 1.4em; }
+.structuredProse ol { list-style: decimal; padding-inline-start: 1.6em; }
+.structuredProse li + li { margin-block-start: 0.3em; }
+.structuredProse blockquote {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 1em;
+  font-style: italic;
+}
+.structuredProse hr { border: 0; border-block-start: 1px solid var(--line); margin-block: 30px; }
+.structuredProse a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.structuredProse code { font-size: 0.9em; overflow-wrap: anywhere; }
+.structuredProse :global(.article-body-photo) { margin-block: 24px; min-width: 0; }
+.structuredProse :global(.article-body-photo) img { display: block; width: 100%; max-height: 600px; object-fit: contain; background: var(--soft); }
+.structuredProse :global(.article-body-photo) figcaption { margin-block-start: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+
 .inlinePhoto {
   margin: 24px 0;
 }

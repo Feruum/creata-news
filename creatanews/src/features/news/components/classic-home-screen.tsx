@@ -138,11 +138,12 @@ export function ClassicHomeScreen({articles:initialArticles,categories,opportuni
     {groupNewsRegions(stories).some(group=>group.center)&&<Link
       className={styles.regionEntry}
       href={localePath(locale,'/regions')}
+      aria-label={`${regionalCopy[locale].eyebrow} ${regionalCopy[locale].title} ${regionalCopy[locale].open}`}
       data-testid='regions-explorer-entry'
     >
       <div className={styles.regionEntryIcon} aria-hidden='true'><Globe2 size={29}/></div>
       <div><p>{regionalCopy[locale].eyebrow}</p><h2>{regionalCopy[locale].title}</h2></div>
-      <span className={styles.regionEntryAction}>{regionalCopy[locale].open}<ArrowUpRight size={17} aria-hidden='true'/></span>
+      <span className={styles.regionEntryAction}><span className={styles.regionEntryActionLabel}>{regionalCopy[locale].open}</span><ArrowUpRight size={17} aria-hidden='true'/></span>
     </Link>}
     {sections.map(({topic,items})=><TopicCollection key={topic.id} topic={topic} items={items} categories={categories} locale={locale}/>)}
     {eco.length>0&&<section className='original-news-section'><div className='section-heading'><h2>{t.ecosystem}</h2><Link href={localePath(locale,'/ecosystem')}>{t.seeAll}<ChevronRight size={14}/></Link></div><div className='story-grid'>{eco.slice(0,3).map(article=><ArticleCard key={article.id} article={article} locale={locale} categories={categories} imageSrc={homeStoryImage(article)}/>)}</div></section>}

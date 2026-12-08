@@ -5,6 +5,7 @@ test.skip(process.env.CREATA_QUICK_WORKFLOW_DEMO !== '1', 'Requires a browser-lo
 test('Today accepts a link, tracks its preparation after reload, and opens a draft without visiting the bank', async ({ page }) => {
   test.setTimeout(60_000)
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const intake = page.getByTestId('bulk-intake')
   await expect(intake).toBeVisible()
   const url = `https://example.org/intake-${Date.now()}`
@@ -26,6 +27,7 @@ test('Today accepts a link, tracks its preparation after reload, and opens a dra
 
 test('pasted prose creates a draft directly without a staging click or AI rewriting', async ({ page }) => {
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const intake=page.getByTestId('bulk-intake')
   await intake.getByTestId('bulk-text-tab').click()
   const text='Материал редакции\n\nЭто готовый текст редакции. Он не требует переписывания.'
@@ -50,6 +52,7 @@ test('prepared prose is not discarded by a click outside the draft form', async 
 test('the intake is usable on a phone without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const intake = page.getByTestId('bulk-intake')
   await expect(intake.getByTestId('bulk-submit')).toBeVisible()
   expect(await intake.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)

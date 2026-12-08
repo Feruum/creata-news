@@ -54,6 +54,7 @@ test('switching articles within Today does not silently discard unsaved editing'
 
 test('bulk intake stages independent links, prose and a text file, then opens a saved draft without leaving Today', async ({ page }) => {
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const bulk = page.getByTestId('bulk-intake')
   await expect(bulk).toBeVisible()
   await bulk.locator('.bulk-defaults select').nth(1).selectOption({index:1})

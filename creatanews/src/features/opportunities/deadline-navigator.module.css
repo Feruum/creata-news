@@ -1,46 +1,36 @@
-.calendar{margin:24px 0 38px;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden;min-width:0}
-.top{display:flex;justify-content:space-between;align-items:end;gap:24px;padding:25px clamp(17px,3vw,32px) 20px;background:linear-gradient(115deg,var(--soft),var(--panel) 80%)}
-.eyebrow{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.065em;color:var(--accent);line-height:1.4}
-.top h2{font-size:clamp(25px,3vw,36px);letter-spacing:-.04em;line-height:1.12;margin:8px 0 5px;font-weight:600}
-.intro{font-size:13px;color:var(--muted);line-height:1.5;max-width:500px}
-.stats{display:flex;gap:20px;flex-shrink:0}
-.stats>div{display:grid;gap:3px}
-.stats strong{font-size:29px;font-weight:500;line-height:1;color:var(--accent);font-variant-numeric:tabular-nums;letter-spacing:-.045em}
-.stats span{font-size:11px;color:var(--muted)}
-.dates{display:flex;padding:7px clamp(17px,3vw,32px) 20px;gap:9px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;background:linear-gradient(180deg,var(--panel),var(--paper))}
-.dates button{position:relative;min-width:104px;max-width:180px;flex:1 0 104px;display:grid;gap:6px;text-align:left;align-items:start;padding:16px 12px 12px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--ink);cursor:pointer;scroll-snap-align:start}
-.dates button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--muted);position:absolute;right:12px;top:15px}
-.dates button[aria-pressed=true] .dot{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
-.month{font-size:10px;font-weight:500;letter-spacing:.015em;padding-right:10px;text-transform:uppercase;overflow-wrap:anywhere}
-.dates button strong{font-size:33px;line-height:1;font-weight:500;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-.dates button small{font-size:10px;line-height:1.3;color:var(--muted);overflow-wrap:anywhere}
-.dates button small>span{opacity:.7}
-.details{padding:18px clamp(17px,3vw,32px) 21px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(140px,.45fr) minmax(0,1fr);gap:24px;align-items:start}
-.detailHeading h3{font-size:21px;letter-spacing:-.025em;font-weight:600;line-height:1.2;margin-top:7px}
-.details ul{padding:0;margin:0;list-style:none}
-.details li+li{border-top:1px solid var(--line)}
-.details li>a{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0}
-.details li:first-child>a{padding-top:0}
-.details li:last-child>a{padding-bottom:0}
-.details li>a>span:first-child{min-width:0;display:grid;gap:5px}
-.details li strong{font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
-.details li>a>span:first-child>span{font-size:11px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
-.deadline{display:flex;align-items:center;gap:7px;color:var(--accent);font-size:11px;line-height:1.45;max-width:43%;flex-shrink:0;text-align:right;overflow-wrap:anywhere}
-.deadline svg{flex:none}
-.dates button:focus-visible,.details a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media(hover:hover) and (pointer:fine){.dates button:not([aria-pressed=true]):hover{background:var(--soft)}.details li>a:hover strong{text-decoration:underline}}
-@media(max-width:650px){.top{flex-wrap:wrap;gap:16px;padding-top:20px}.stats{gap:24px}.stats strong{font-size:24px}.details{grid-template-columns:1fr;gap:16px}.dates button{min-width:100px}.details li>a{gap:8px}.deadline{max-width:40%}}
-@media(max-width:380px){.top,.details{padding-inline:12px}.dates{padding-inline:12px}.details li>a{align-items:start;flex-direction:column}.deadline{max-width:100%;text-align:left}}
-
-/* A sparse calendar should not leave a full empty row between a date and its application. */
-@media(min-width:651px){
- .calendar[data-single]{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr)}
- .calendar[data-single] .top{grid-column:1/-1}
- .calendar[data-single] .dates{padding-top:18px;padding-right:0;align-items:stretch}
- .calendar[data-single] .dates button{max-width:none;flex-grow:1}
- .calendar[data-single] .details{border-top:0;display:flex;flex-direction:column;gap:10px;padding-top:20px;padding-left:24px;justify-content:center}
- .calendar[data-single] .details ul{width:100%}
- .calendar[data-single] .detailHeading h3{font-size:19px}
+.calendar{min-width:0}
+.calendar .toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px 20px;
+  height:auto;
+  margin-bottom:20px;
 }
-@media(max-width:650px){.calendar[data-single] .dates button{max-width:none;flex:1 0 100%}}
+.heading{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-size:20px;
+}
+.heading svg{flex-shrink:0;color:var(--creata-accent)}
+.dates{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.dates .date{
+  max-width:100%;
+  border:1px solid var(--creata-border);
+  background:var(--creata-panel);
+  color:var(--creata-text);
+  font-size:13px;
+}
+.date small{font-size:11px;font-weight:500;color:var(--creata-muted);font-variant-numeric:tabular-nums}
+.dates .date[aria-pressed=true]{background:var(--creata-accent);border-color:var(--creata-accent);color:var(--creata-on-accent)}
+.date[aria-pressed=true] small{color:inherit}
+.date:focus-visible{outline:2px solid var(--creata-accent);outline-offset:2px}
+@media(hover:hover) and (pointer:fine){
+  .dates .date:not([aria-pressed=true]):hover{border-color:var(--creata-text);background:var(--creata-surface)}
+}
+@media(max-width:699px){
+  .heading{font-size:18px}
+  .dates .date{font-size:12px}
+}

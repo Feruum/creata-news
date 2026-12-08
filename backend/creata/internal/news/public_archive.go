@@ -81,6 +81,14 @@ func articleArchiveText(record, field, locale string) string {
 	return "COALESCE(NULLIF(" + text(locale) + ", ''), " + text("ru") + ", '')"
 }
 
+// Library photo metadata is not article prose. Keep summary reading estimates
+// and text search equivalent to the reader's plain-text extraction.
+func articleArchiveProse(record, locale string) string {
+	body := articleArchiveText(record, "body", locale)
+	return "(CASE WHEN strpos(" + body + ", '" + inlineArticlePhotoPrefix + "')>0 THEN regexp_replace(" + body +
+		`, '^<!--creata-inline-photo:v1 [^\r\n]*-->\r?$', '', 'gn') ELSE ` + body + " END)"
+}
+
 func (s *Store) articleArchive(ctx context.Context, q url.Values, limit int, cursor articleArchiveCursor) (articleArchivePage, error) {
 	result := articleArchivePage{Items: []Doc{}}
 	var args []any
@@ -108,7 +116,7 @@ func (s *Store) articleArchive(ctx context.Context, q url.Values, limit int, cur
 	}
 	if search := q.Get("q"); search != "" {
 		title := articleArchiveText("data", "title", lang)
-		body := articleArchiveText("data", "body", lang)
+		body := articleArchiveProse("data", lang)
 		where += ` AND strpos(lower((` + title + ` || ' ' || ` + body + `) COLLATE pg_catalog."und-x-icu"), lower(` + param(search) +
 			`::text COLLATE pg_catalog."und-x-icu")) > 0`
 	}
@@ -116,7 +124,7 @@ func (s *Store) articleArchive(ctx context.Context, q url.Values, limit int, cur
 	projection := "p.data"
 	if q.Get("view") == "summary" {
 		minutes := func(lang string) string {
-			body := articleArchiveText("p.data", "body", lang)
+			body := articleArchiveProse("p.data", lang)
 			return "GREATEST(1, (regexp_count(" + body + ", U&'[^" + archiveWhitespace + "]+') + 219) / 220)"
 		}
 		projection = "(p.data - 'body') || jsonb_build_object('readingMinutes', jsonb_build_object('ru', " +

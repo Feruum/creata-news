@@ -14,6 +14,22 @@ async function draft(page:Page,title:string,body:string){
   return canvas
 }
 
+test('routine autosave stays out of the writing workspace while preserving the saved draft',async({page})=>{
+  await page.goto('/today')
+  const canvas=await draft(page,'Черновик без служебных плашек','Первый текст.')
+  const status=page.getByTestId('article-autosave-status')
+  await expect(status).toHaveAttribute('data-state','saved')
+  await expect(status).toBeHidden()
+  const body=canvas.getByLabel('Текст статьи',{exact:true})
+  await body.fill('Изменённый текст.')
+  await expect(status).toHaveAttribute('data-state','waiting')
+  await expect(status).toBeHidden()
+  await expect(status).toHaveAttribute('data-state','saved',{timeout:10000})
+  await expect(status).toBeHidden()
+  await page.reload()
+  await expect(body).toHaveValue('Изменённый текст.')
+})
+
 test('visual prose and headings are directly editable and round-trip through the canonical source text',async({page})=>{
   await page.goto('/today')
   const prose='Первый абзац.\n\nВторой абзац.'
@@ -54,6 +70,7 @@ test('visual prose and headings are directly editable and round-trip through the
 
 test('an uploaded library image is assigned only after explicit rights review and survives autosave',async({page})=>{
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const bulk=page.getByTestId('bulk-intake')
   const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/alsAAAAASUVORK5CYII=','base64')
   await bulk.getByTestId('bulk-files').setInputFiles({name:'cover-visual-test.png',mimeType:'image/png',buffer:bytes})
@@ -62,6 +79,7 @@ test('an uploaded library image is assigned only after explicit rights review an
   await photo.getByTestId('bulk-photo-rights').fill('Разрешение автора')
   await photo.getByLabel('Подпись',{exact:true}).fill('Обложка визуального редактора')
   await bulk.getByTestId('bulk-submit').click();await expect(photo).toHaveAttribute('data-state','done')
+  await page.getByRole('dialog',{name:'Импорт материалов'}).getByRole('button',{name:'Закрыть',exact:true}).click()
   const canvas=await draft(page,'Материал с обложкой','Материал для выбора изображения')
   await page.setViewportSize({width:390,height:844})
   await canvas.getByRole('button',{name:'Выбрать из медиатеки',exact:true}).click()

@@ -4,7 +4,11 @@ test.skip(process.env.CREATA_QUICK_WORKFLOW_DEMO !== '1', 'Uses the browser-loca
 
 test('daily navigation and secondary filters remain clear while advanced controls stay accessible', async ({ page }) => {
   await page.goto('/today')
+  await expect(page.getByTestId('bulk-intake')).toBeHidden()
+  await page.getByTestId('today-intake-toggle').click()
   await expect(page.getByTestId('bulk-intake')).toBeVisible()
+  await page.getByRole('dialog',{name:'Импорт материалов'}).getByRole('button',{name:'Закрыть',exact:true}).click()
+  await expect(page.getByTestId('bulk-intake')).toBeHidden()
   const sidebar = page.locator('[data-sidebar="sidebar"]')
   const visibleLinks=sidebar.getByRole('link')
   for(const name of ['Сегодня','Материалы','Газета','Возможности','Медиатека'])await expect(visibleLinks.getByText(name,{exact:true})).toBeVisible()

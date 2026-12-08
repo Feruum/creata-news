@@ -1,6 +1,7 @@
-import type { Article, Locale, Media } from '@creata/contracts'
+import { htmlArticleSource, prepareHtmlArticle, type Article, type Locale, type Media } from '@creata/contracts'
 import { emptyText, validateSource } from './domain'
 import { readDocxText } from './bulk-docx'
+import { decodeHtmlDocument, parseHtmlArticle } from './html-article-import'
 
 export const MAX_BATCH_ITEMS = 20
 export const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
@@ -51,20 +52,31 @@ const photoMime: Record<string, string> = { jpg:'image/jpeg', jpeg:'image/jpeg',
 const extension = (name: string) => name.split('.').pop()?.toLowerCase() || ''
 export function classifyBatchFile(file: File, photoLimit = MAX_PHOTO_BYTES): 'document' | 'photo' | 'unsupportedFile' | 'fileTooLarge' {
   const ext = extension(file.name)
-  if (['txt', 'md', 'docx'].includes(ext)) return file.size > MAX_DOCUMENT_BYTES ? 'fileTooLarge' : 'document'
+  if (['txt', 'md', 'docx', 'html', 'htm'].includes(ext)) return file.size > MAX_DOCUMENT_BYTES ? 'fileTooLarge' : 'document'
   if (Object.values(photoMime).includes(file.type) || (!file.type && photoMime[ext])) return file.size > photoLimit ? 'fileTooLarge' : 'photo'
   return 'unsupportedFile'
 }
 export function normalizePhoto(file: File): File {
   return file.type ? file : new File([file], file.name, { type: photoMime[extension(file.name)], lastModified: file.lastModified })
 }
+export function isHtmlDocument(name: string) {
+  return ['html', 'htm'].includes(extension(name))
+}
 export async function readBatchDocument(file: File) {
+  if (classifyBatchFile(file) !== 'document') throw Error('Unsupported or oversized document')
+  const fallback = file.name.replace(/\.[^.]+$/, '')
+  if (isHtmlDocument(file.name)) return parseHtmlArticle(decodeHtmlDocument(await file.arrayBuffer()), fallback)
   const body = extension(file.name) === 'docx' ? await readDocxText(file) : await file.text()
-  return preparedText(body, file.name.replace(/\.[^.]+$/, ''))
+  return preparedText(body, fallback)
 }
 export function documentIssue(body: string): BatchIssue | undefined {
   if (!body.trim()) return 'emptyDocument'
   if (byteLength(body) > MAX_BODY_BYTES) return 'textTooLong'
+  const source = htmlArticleSource(body)
+  if (source !== null) {
+    try { if (!prepareHtmlArticle(source).hasContent) return 'emptyDocument' }
+    catch { return 'unreadableDocument' }
+  }
 }
 export type IntakeNotice = { name: string; issue: BatchIssue | 'duplicate' }
 
@@ -101,8 +113,9 @@ export function validateBatchItem(item: BatchItem, categoryIds: ReadonlySet<stri
   if (item.kind === 'link') return validUrl(item.url) ? undefined : 'invalidUrl'
   if (item.kind === 'photo') return item.credit.trim() && item.rights.trim() ? undefined : 'missingRights'
   if (!item.title.trim()) return 'missingTitle'
-  if (!item.body.trim()) return 'missingBody'
-  if (byteLength(item.body) > MAX_BODY_BYTES || byteLength(item.title) > MAX_BODY_BYTES) return 'textTooLong'
+  const issue = documentIssue(item.body)
+  if (issue) return issue === 'emptyDocument' ? 'missingBody' : issue
+  if (byteLength(item.title) > MAX_BODY_BYTES) return 'textTooLong'
   if (!categoryIds.has(item.categoryId)) return 'missingCategory'
   if (item.sourceUrl.trim() && !validUrl(item.sourceUrl)) return 'invalidUrl'
 }

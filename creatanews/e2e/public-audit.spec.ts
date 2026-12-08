@@ -56,6 +56,10 @@ test('newspaper archive and reader use brand headings and interface typography',
  const tracking=await heading.evaluate(el=>parseFloat(getComputedStyle(el).letterSpacing)/parseFloat(getComputedStyle(el).fontSize))
  expect(tracking).toBeGreaterThanOrEqual(-.026);expect(tracking).toBeLessThanOrEqual(-.019)
  await page.goto('/ru/gazeta/01')
- await expect(page.locator('.desk-bar')).toHaveCSS('font-family',/Montserrat/)
- expect(await page.locator('.desk-bar').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0])).toContain('Montserrat')
+ const deskBar=page.locator('.desk-bar')
+ // Wait for streamed server markup to settle; a persistent duplicate must fail.
+ await expect(deskBar).toHaveCount(1)
+ await expect(deskBar).toBeVisible()
+ await expect(deskBar).toHaveCSS('font-family',/Montserrat/)
+ expect(await deskBar.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0])).toContain('Montserrat')
 })

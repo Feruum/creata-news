@@ -306,6 +306,11 @@ func (s *Server) jobAction(w http.ResponseWriter, r *http.Request) error {
 			if unresolved != "" || boolean(j["requiresAIReconciliation"]) {
 				return errStatus(409, "Paid AI handoff requires reconciliation before retry")
 			}
+			if str(j["kind"]) == articleTranslationJob {
+				if _, err := currentTranslationArticle(t, r.Context(), j); err != nil {
+					return err
+				}
+			}
 			resetStoppedJob(j)
 		case "cancel":
 			if str(j["status"]) != "queued" {
@@ -386,6 +391,15 @@ func (s *Server) claimJob(w http.ResponseWriter, r *http.Request) error {
 					return e
 				}
 				continue
+			}
+			if str(j["kind"]) == articleTranslationJob {
+				cancelled, err := cancelObsoleteTranslation(t, r.Context(), j)
+				if err != nil {
+					return err
+				}
+				if cancelled {
+					continue
+				}
 			}
 			if s.Config.p0Release() && has([]string{"collect", "check"}, str(j["kind"])) {
 				sourceID := str(object(object(j["payload"])["source"])["id"])
@@ -497,7 +511,7 @@ func (s *Server) finishJob(w http.ResponseWriter, r *http.Request) error {
 		}
 		switch r.PathValue("action") {
 		case "checkpoint":
-			if !has([]string{"draft", "rework", "classify"}, str(j["kind"])) {
+			if !has([]string{"draft", "rework", "classify", articleTranslationJob}, str(j["kind"])) {
 				return errStatus(400, "Only AI jobs have checkpoints")
 			}
 			if str(d["phase"]) == "classification" && str(d["status"]) == "succeeded" {
@@ -676,6 +690,8 @@ func (s *Server) applyJobResult(t *Tx, ctx context.Context, j, result Doc) error
 			}
 		}
 		return t.Put(ctx, "story", story)
+	case articleTranslationJob:
+		return s.applyArticleTranslation(t, ctx, j, result)
 	case "draft", "rework":
 		a, e := t.Get(ctx, "article", str(object(payload["article"])["id"]))
 		if e != nil {
@@ -711,6 +727,7 @@ func (s *Server) applyJobResult(t *Tx, ctx context.Context, j, result Doc) error
 				a[f] = v
 			}
 		}
+		delete(a, "generatedTranslations")
 		if _, exists := a["photos"]; !exists && str(j["kind"]) == "draft" && str(a["format"]) != "graphic" {
 			copyArticlePhotos(a, result)
 		}

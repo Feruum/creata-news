@@ -29,6 +29,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 
 test('compressed DOCX and multiple photos settle independently; rights and category are required, a selected cover is attached', async ({page})=>{
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const bulk=page.getByTestId('bulk-intake')
   await bulk.locator('.bulk-defaults select').nth(1).selectOption('')
   await bulk.getByTestId('bulk-files').setInputFiles([
@@ -74,6 +75,7 @@ test('compressed DOCX and multiple photos settle independently; rights and categ
 
 test('unsent queue survives Today article selection and prompts before leaving the route', async ({page})=>{
   await page.goto('/today')
+  await page.getByTestId('today-intake-toggle').click()
   const bulk=page.getByTestId('bulk-intake')
   await bulk.locator('.bulk-defaults select').nth(1).selectOption({index:1})
   await bulk.getByTestId('bulk-text-tab').click()
@@ -92,6 +94,7 @@ test('unsent queue survives Today article selection and prompts before leaving t
   expect(sameRoutePrompts).toHaveLength(0)
   await page.getByTestId('today-intake-toggle').click()
   await expect(bulk.getByTestId('bulk-item')).toHaveCount(2)
+  await page.getByRole('dialog',{name:'Импорт материалов'}).getByRole('button',{name:'Закрыть',exact:true}).click()
   await page.getByRole('link',{name:'Материалы',exact:true}).click()
   await expect(page).toHaveURL(/\/today\?article=/)
   expect(sameRoutePrompts).toHaveLength(1)

@@ -128,7 +128,7 @@ func addExaResearchSources(article, brief Doc) {
 
 func checkpoint(j, d Doc) error {
 	phase, status := str(d["phase"]), str(d["status"])
-	if !has([]string{"research", "draft", "review", "classification"}, phase) || !has([]string{"running", "succeeded", "failed"}, status) || (phase == "classification") != (str(j["kind"]) == "classify") {
+	if !aiJobPhase(j, phase) || !has([]string{"running", "succeeded", "failed"}, status) {
 		return errStatus(400, "Invalid pipeline checkpoint")
 	}
 	checkpoints := object(j["checkpoints"])
@@ -139,7 +139,7 @@ func checkpoint(j, d Doc) error {
 		}
 		return errStatus(409, "Completed pipeline phases are immutable")
 	}
-	if phase != "research" && phase != "classification" && str(object(checkpoints["research"])["status"]) != "succeeded" {
+	if (phase == "draft" || phase == "review") && str(object(checkpoints["research"])["status"]) != "succeeded" {
 		return errStatus(409, "Research phase must complete first")
 	}
 	if phase == "review" && str(object(checkpoints["draft"])["status"]) != "succeeded" {
@@ -181,6 +181,11 @@ func checkpoint(j, d Doc) error {
 						return errStatus(400, "Draft checkpoint requires all translations")
 					}
 				}
+			}
+		}
+		if phase == articleTranslationPhase {
+			if e := validateArticleTranslation(object(j["payload"]), output); e != nil {
+				return e
 			}
 		}
 		if phase == "review" {
@@ -254,7 +259,7 @@ func enqueuePipelineJob(t *Tx, ctx context.Context, j Doc) error {
 	}
 	p := object(j["payload"])
 	article := object(p["article"])
-	if has([]string{"draft", "rework"}, str(j["kind"])) && str(article["id"]) != "" {
+	if has([]string{"draft", "rework", articleTranslationJob}, str(j["kind"])) && str(article["id"]) != "" {
 		current, e := t.Get(ctx, "article", str(article["id"]))
 		if e != nil {
 			return e

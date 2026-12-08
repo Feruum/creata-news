@@ -15,7 +15,7 @@ import { OpportunityLink,SaveButton,type OpportunityContext } from '@/components
 import { Countdown } from './countdown'
 import { opportunityCardCopy,opportunityType } from './opportunity-copy'
 import styles from './opportunity-theme.module.css'
-export function OpportunityCard({opportunity:o,locale:lang,index:i=0,context='catalog'}:{opportunity:Opportunity;locale:Locale;index?:number;context?:OpportunityContext}){
+export function OpportunityCard({opportunity:o,locale:lang,index:i=0,context='catalog',onRemoved}:{opportunity:Opportunity;locale:Locale;index?:number;context?:OpportunityContext;onRemoved?:(id:string)=>void}){
   const t=copy[lang],labels=opportunityCardCopy[lang],reduced=useReducedMotion(),url=safeExternalUrl(o.url)
   const {auth}=useAuth(),[checkedAt,setCheckedAt]=useState(()=>Date.now())
   const cutoff=Math.min(new Date(o.deadline).valueOf(),o.verifiedAt?new Date(o.verifiedAt).valueOf()+7*86400000:Infinity)
@@ -33,9 +33,9 @@ export function OpportunityCard({opportunity:o,locale:lang,index:i=0,context='ca
         <div className='mt-auto pt-4'>
           <p className={`${styles.muted} mb-1.5 font-mono text-[12px]`}>{t.deadline}: <time dateTime={o.deadline}>{opportunityDeadline(o,lang)}</time></p>
           <Countdown iso={o.deadline} locale={lang}/>
-          <div className='mt-4 flex gap-2'>
+          <div className='mt-4 flex flex-wrap gap-2'>
             {expired?<span className='prototype-expired'>{t.expired}</span>:url&&<OpportunityLink id={o.id} url={url} locale={lang} verificationId={o.verificationId} context={context} label={labels.apply} className={`${styles.primary} btn flex-1 text-[13px]`}/>}
-            {!expired&&<SaveButton id={o.id} type='opportunity' locale={lang} verificationId={o.verificationId} context={context} labels={{save:labels.save,saved:labels.saved}} className={`${styles.secondary} btn text-[13px]`}/>}
+            {(!expired||onRemoved)&&<SaveButton id={o.id} type='opportunity' locale={lang} verificationId={o.verificationId} context={context} labels={{save:labels.save,saved:onRemoved?t.removeSaved:labels.saved}} className={`${styles.secondary} btn text-[13px]`} onRemoved={onRemoved}/>}
           </div>
         </div>
       </div>

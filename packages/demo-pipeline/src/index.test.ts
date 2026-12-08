@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ApiError, type Article, type Digest, type FollowedStories, type Job, type Source, type Story } from '../../contracts/src/index'
+import { ApiError, type Article, type Digest, type FollowedStories, type Job, type NewspaperIssue, type NewspaperPublication, type SitePage, type Source, type Story } from '../../contracts/src/index'
 import { createPipelineDemo as createDemoEngine, DEMO_PIPELINE_KEY } from './index'
 // Continue exercising the archived feature with its explicit test-only opt-in.
 const createPipelineDemo = (seed: Parameters<typeof createDemoEngine>[0], storage?: Parameters<typeof createDemoEngine>[1], now?: Parameters<typeof createDemoEngine>[2]) => createDemoEngine(seed, storage, now, true)
@@ -416,6 +416,94 @@ test('scheduled publication completes from the injected clock without timers or 
 test('page edits and unpublishes respect frozen snapshots across restart',async()=>{
  const storage=new Map<string,string>();const content={ru:{title:'About',body:'Old',second:'',values:[]},kk:{title:'About',body:'Old',second:'',values:[]},en:{title:'About',body:'Old',second:'',values:[]}};const enriched={...seed,pages:[{id:'page-about',slug:'about' as const,content,status:'published' as const,revision:1,publishedRevision:1}]};const demo=createPipelineDemo(enriched,storage);const updated=structuredClone(content);updated.ru.body='Changed';let page=await demo.request<{revision:number}>('/admin/pages/about',input('PATCH',{expectedRevision:1,content:updated}));expect((await demo.request<{content:typeof content}>('/public/pages/about')).content.ru.body).toBe('Old');await demo.request('/admin/pages/about/publish',input('POST',{expectedRevision:page.revision}));expect((await demo.request<{content:typeof content}>('/public/pages/about')).content.ru.body).toBe('Changed');await demo.request('/admin/pages/about/unpublish',input('POST',{expectedRevision:page.revision}));await expect(createPipelineDemo(enriched,storage).request('/public/pages/about')).rejects.toMatchObject({status:404})
 })
+
+const migrationAbout:SitePage={id:'page-about',slug:'about',status:'published',revision:1,publishedRevision:1,content:{ru:{title:'About',body:'Seed content',second:'',values:[]},kk:{title:'About',body:'Seed content',second:'',values:[]},en:{title:'About',body:'Seed content',second:'',values:[]}}}
+const migrationIssue:NewspaperPublication={id:'seed-issue-1',slug:'01',number:'01',date:'2026-11',title:'Seed issue',description:'',locale:'ru',cover:fixture.media!,revision:1,publishedRevision:1,pages:2,entries:[{id:'seed-entry',articleId:fixture.id,article:fixture,photo:fixture.media!}]}
+const migrationPage:SitePage={id:'page-newspaper-01',slug:'newspaper-01',revision:1,publishedRevision:1,status:'published',content:{slug:'01',number:'01',date:'2026-11',title:'Original issue',description:'',locale:'ru',cover:fixture.media!,pages:36,html:'<p>Original issue</p>',pdf:'/demo-media/issue.pdf'}}
+const migrationNextIssue:NewspaperPublication={...migrationIssue,id:'seed-issue-2',slug:'02',number:'02',title:'Previously unseen issue'}
+
+test('managed newspaper pages match actual article sheets, including old saved metadata',async()=>{
+ const storage=new Map<string,string>(),second={...fixture,id:'second-published',slug:'second-published-story'}
+ const original:NewspaperPublication={...migrationIssue,format:'original',pages:36,entries:[]}
+ const enriched={...seed,articles:[fixture,second],newspapers:[original]}
+ const demo=createPipelineDemo(enriched,storage)
+ const issue=await demo.request<NewspaperIssue>('/admin/newspapers',input('POST',{slug:'managed-two',number:'42',date:'2026-12',title:'Two sheets',locale:'ru',items:[{id:'sheet-1',articleId:fixture.id},{id:'sheet-2',articleId:second.id}]}))
+ const preview=await demo.request<NewspaperPublication>(`/admin/newspapers/${issue.id}/preview`)
+ expect(preview.entries).toHaveLength(2)
+ expect(preview.pages).toBe(2)
+ await demo.request(`/admin/newspapers/${issue.id}/publish`,input('POST',{expectedRevision:issue.revision}))
+ expect(await demo.request<NewspaperPublication>('/public/newspapers/managed-two')).toMatchObject({pages:2,format:'managed'})
+ expect(await demo.request<NewspaperPublication>('/public/newspapers/01')).toMatchObject({pages:36,format:'original'})
+
+ // Previously saved demo publications had an extra, nonexistent cover sheet.
+ const raw=JSON.parse(storage.get(DEMO_PIPELINE_KEY)!)
+ raw.newspaperPublications[issue.id].pages=3
+ storage.set(DEMO_PIPELINE_KEY,JSON.stringify(raw))
+ const reopened=createPipelineDemo(enriched,storage)
+ expect(await reopened.request<NewspaperPublication>('/public/newspapers/managed-two')).toMatchObject({pages:2,format:'managed'})
+ const archive=await reopened.request<{items:NewspaperPublication[]}>('/public/newspapers')
+ expect(archive.items.find(item=>item.id===issue.id)?.pages).toBe(2)
+ expect(archive.items.find(item=>item.id===original.id)?.pages).toBe(36)
+ await reopened.request('/admin/settings',input('PATCH',{digestHour:12}))
+ const persisted=JSON.parse(storage.get(DEMO_PIPELINE_KEY)!)
+ expect(persisted.newspaperPublications[issue.id].pages).toBe(2)
+ expect(persisted.newspaperPublications[original.id].pages).toBe(36)
+})
+
+test('a seed upgrade recovers unseen pages and issues alongside withdrawn and user-authored publications',async()=>{
+ const storage=new Map<string,string>()
+ const older=createPipelineDemo({...seed,pages:[migrationAbout],newspapers:[migrationIssue]},storage)
+ await older.request('/admin/pages/about/unpublish',input('POST',{expectedRevision:1}))
+ await older.request('/admin/newspapers/seed-issue-1/unpublish',input('POST',{expectedRevision:1}))
+ const custom=await older.request<NewspaperIssue>('/admin/newspapers',input('POST',{slug:'local',number:'03',date:'2026-12',title:'Authored locally',locale:'ru',items:[{id:'local-entry',articleId:fixture.id}]}))
+ await older.request(`/admin/newspapers/${custom.id}/publish`,input('POST',{expectedRevision:custom.revision}))
+ const before=storage.get(DEMO_PIPELINE_KEY)
+ const enriched={...seed,pages:[migrationAbout,migrationPage],newspapers:[migrationIssue,migrationNextIssue]}
+ const upgraded=createPipelineDemo(enriched,storage)
+ await expect(upgraded.request('/public/pages/about')).rejects.toMatchObject({status:404})
+ await expect(upgraded.request('/public/newspapers/01')).rejects.toMatchObject({status:404})
+ expect(await upgraded.request('/public/pages/newspaper-01')).toEqual(migrationPage)
+ expect(await upgraded.request('/public/newspapers/02')).toEqual(migrationNextIssue)
+ expect(await upgraded.request('/public/newspapers/local')).toMatchObject({id:custom.id,title:'Authored locally'})
+ expect(storage.get(DEMO_PIPELINE_KEY)).toBe(before)
+ await upgraded.request('/admin/settings',input('PATCH',{digestHour:10}))
+ const reopened=createPipelineDemo(enriched,storage)
+ expect(await reopened.request('/public/newspapers/02')).toEqual(migrationNextIssue)
+ expect(await reopened.request('/public/pages/newspaper-01')).toEqual(migrationPage)
+ await expect(reopened.request('/public/pages/about')).rejects.toMatchObject({status:404})
+ await expect(reopened.request('/public/newspapers/01')).rejects.toMatchObject({status:404})
+})
+
+for(const absentMap of [false,true])test(`existing records with ${absentMap?'missing maps':'missing snapshot keys'} do not imply publication`,async()=>{
+ const storage=new Map<string,string>(),enriched={...seed,pages:[migrationAbout],newspapers:[migrationIssue]}
+ const original=createPipelineDemo(enriched,storage)
+ await original.request('/admin/settings',input('PATCH',{digestHour:10}))
+ // Model legacy state with draft metadata but ambiguous publication absence.
+ const raw=JSON.parse(storage.get(DEMO_PIPELINE_KEY)!)
+ if(absentMap){delete raw.pagePublications;delete raw.newspaperPublications}
+ else{delete raw.pagePublications.about;delete raw.newspaperPublications['seed-issue-1']}
+ storage.set(DEMO_PIPELINE_KEY,JSON.stringify(raw))
+ const reopened=createPipelineDemo(enriched,storage)
+ await expect(reopened.request('/public/pages/about')).rejects.toMatchObject({status:404})
+ await expect(reopened.request('/public/newspapers/01')).rejects.toMatchObject({status:404})
+ expect(await reopened.request('/admin/pages/about')).toMatchObject({id:'page-about',revision:1})
+ expect(await reopened.request('/admin/newspapers/seed-issue-1')).toMatchObject({id:'seed-issue-1',revision:1})
+})
+
+test('orphan history and deletion metadata prevent restoring missing publication records',async()=>{
+ const storage=new Map<string,string>(),enriched={...seed,pages:[migrationAbout,migrationPage],newspapers:[migrationIssue,migrationNextIssue]}
+ const original=createPipelineDemo(enriched,storage)
+ await original.request('/admin/pages/about/unpublish',input('POST',{expectedRevision:1}))
+ await original.request('/admin/newspapers/seed-issue-1/unpublish',input('POST',{expectedRevision:1}))
+ const raw=JSON.parse(storage.get(DEMO_PIPELINE_KEY)!)
+ raw.pages=[];raw.newspapers=[];raw.pagePublications={};raw.newspaperPublications={}
+ raw.deleted.push('pages:page-newspaper-01','newspapers:seed-issue-2')
+ storage.set(DEMO_PIPELINE_KEY,JSON.stringify(raw))
+ const reopened=createPipelineDemo(enriched,storage)
+ for(const slug of ['about','newspaper-01'])await expect(reopened.request(`/public/pages/${slug}`)).rejects.toMatchObject({status:404})
+ for(const slug of ['01','02'])await expect(reopened.request(`/public/newspapers/${slug}`)).rejects.toMatchObject({status:404})
+})
+
 test('media safeguards reject oversized files and preserve referenced assets',async()=>{
  const {demo}=setup();const form=new FormData();form.set('file',new File([new Uint8Array(2*1024*1024+1)],'large.png',{type:'image/png'}));form.set('credit','Author');form.set('rights','Demo use');await expect(demo.request('/admin/media',{method:'POST',body:form})).rejects.toMatchObject({status:413});const media=await demo.request<{items:Array<{id:string;revision:number}>}>('/admin/media');await expect(demo.request(`/admin/media/${media.items[0].id}`,input('DELETE',{expectedRevision:media.items[0].revision}))).rejects.toMatchObject({status:409})
 })

@@ -1,0 +1,68 @@
+.article-html-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.article-html-hint, .article-html-filename {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.article-html-toolbar, .article-html-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.article-html-toolbar .button { gap: 6px; }
+textarea.article-html-code {
+  width: 100%;
+  min-width: 0;
+  min-height: 200px;
+  max-height: 45dvh;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  tab-size: 2;
+}
+.article-html-preview, .visual-body-html {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--panel);
+}
+.article-html-preview-content {
+  min-width: 0;
+  max-height: 45dvh;
+  overflow: auto;
+}
+.article-html-error {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b4233c;
+  overflow-wrap: anywhere;
+}
+.article-html-actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.article-live-prose ul { list-style: disc; padding-inline-start: 1.4em; }
+.article-live-prose ol { list-style: decimal; padding-inline-start: 1.6em; }
+.article-live-prose li + li { margin-block-start: 4px; }
+.article-live-prose blockquote { border-inline-start: 3px solid var(--accent); padding-inline-start: 12px; font-style: italic; }
+.article-live-prose hr { border: 0; border-block-start: 1px solid var(--border); margin-block: 10px; }
+.article-live-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.article-live-prose code { font-size: .9em; overflow-wrap: anywhere; }
+.article-live-prose strong { font-weight: 650; }
+@media (max-width: 600px) {
+  .article-html-actions > .button { flex: 1 1 120px; }
+  .article-html-toolbar .button { min-height: 40px; }
+  textarea.article-html-code { font-size: 16px; }
+}

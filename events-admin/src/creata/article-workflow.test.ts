@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { articleWorkspaceActions, currentDraftJob, saveForReview, serverRevisionChanged } from './article-workflow'
+import { articleWorkspaceActions, automaticTranslationSource, currentDraftJob, isTranslationRevision, saveForReview, serverRevisionChanged } from './article-workflow'
 import type { Article, Job, User } from './types'
 
 const author = { id: 'owner', roles: ['author'], verticals: [] } as unknown as User
@@ -60,6 +60,29 @@ test('only a draft or revision job for the current article revision blocks workf
   expect(currentDraftJob({ ...article, status: 'writing' }, [{ ...job, payload: { baseRevision: 3 } }])).toBeUndefined()
   expect(currentDraftJob({ ...article, status: 'review' }, [job])).toBeUndefined()
   expect(currentDraftJob({ ...article, status: 'rework', activeAIJobId: 'different' }, [job])).toBeUndefined()
+})
+
+test('translation jobs are tracked on manual drafts while stale jobs stay detached', () => {
+  const job: Job = { id: 'translation', kind: 'translate', status: 'running', payload: { expectedRevision: 4 }, attempts: 1, createdAt: '2026-11-30T10:00:00Z', updatedAt: '2026-11-30T10:00:01Z' }
+  expect(currentDraftJob({ ...article, activeAIJobId: job.id }, [job])).toBe(job)
+  expect(currentDraftJob({ ...article, status: 'review', activeAIJobId: job.id }, [job])).toBe(job)
+  expect(currentDraftJob({ ...article, revision: 5, status: 'review' }, [job])).toBeUndefined()
+})
+
+test('automatic translation waits for a complete original and finds it even on another language tab', () => {
+  const draft = { ...article, title: { ru: '', kk: 'Тақырып', en: '' }, body: { ru: '', kk: '', en: '' } }
+  expect(automaticTranslationSource(draft, 'kk')).toBeUndefined()
+  expect(automaticTranslationSource({ ...draft, body: { ru: '', kk: 'Мәтін', en: '' } }, 'ru')).toBe('kk')
+  expect(automaticTranslationSource({ ...draft, title: { ru: 'Title', kk: 'Title', en: 'Title' }, body: { ru: 'Body', kk: 'Body', en: 'Body' } }, 'kk')).toBeUndefined()
+})
+
+test('an automatic translation revision is identifiable without accepting unrelated concurrent edits', () => {
+  const base = { ...article, activeAIJobId: 'translation', title: { ru: 'Заголовок', kk: '', en: '' } }
+  const job: Job = { id: 'translation', kind: 'translate', status: 'succeeded', payload: { expectedRevision: 4 }, result: { title: { kk: 'Тақырып', en: 'Title' } }, attempts: 1, createdAt: '2026-11-30T10:00:00Z', updatedAt: '2026-11-30T10:00:01Z' }
+  const saved = { ...base, revision: 5, activeAIJobId: undefined, title: { ru: 'Заголовок', kk: 'Тақырып', en: 'Title' } }
+  expect(isTranslationRevision(base, saved, job)).toBe(true)
+  expect(isTranslationRevision(base, { ...saved, title: { ...saved.title, ru: 'Another edit' } }, job)).toBe(false)
+  expect(isTranslationRevision(base, { ...saved, revision: 6 }, job)).toBe(false)
 })
 
 test('Save and submit sends only the exact revision returned by saving if review has not begun', async () => {

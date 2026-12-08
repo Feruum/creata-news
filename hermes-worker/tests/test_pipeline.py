@@ -58,6 +58,101 @@ class DraftTests(unittest.TestCase):
             def get(self,path): return {'endpoint':'','model':'','apiKey':'','dailyBudgetUsd':0}
         with self.assertRaises(NotConfigured): Pipeline(API()).process({'kind':'classify','payload':{'story':{'title':'X'}}})
 
+    def test_article_translation_does_not_need_research_sources(self):
+        class Provider:
+            def __init__(self, api): pass
+            def complete(self, task, data, max_tokens):
+                self_input = {'sourceLocale': 'ru', 'fields': {'title': {'text': 'Новости', 'targets': ['en']}, 'body': {'text': 'Текст.', 'targets': ['kk', 'en']}}}
+                if data != self_input: raise AssertionError(data)
+                return {'title': {'en': 'News'}, 'body': {'kk': 'Мәтін.', 'en': 'Text.'}}
+        payload = {'sourceLocale': 'ru', 'fields': {'title': {'text': 'Новости', 'targets': ['en']}, 'body': {'text': 'Текст.', 'targets': ['kk', 'en']}}}
+        with patch('hermes.pipeline.AIProvider', Provider):
+            result = Pipeline(object()).process({'kind': 'translate', 'payload': payload})
+        self.assertEqual(result, {'title': {'en': 'News'}, 'body': {'kk': 'Мәтін.', 'en': 'Text.'}})
+
+    def test_article_translation_carries_structured_body_markup_instructions(self):
+        source = '## Раздел\n\n- **Важное**\n\n> Цитата\n\n---\n\n[Источник](<https://example.org/report>)'
+        translated = '## Section\n\n- **Important**\n\n> Quote\n\n---\n\n[Source](<https://example.org/report>)'
+        class Provider:
+            def __init__(self, api): pass
+            def complete(self, task, data, max_tokens):
+                if 'Preserve Markdown block markers' not in task or 'link formatting intact' not in task:
+                    raise AssertionError('Missing markup-preservation instruction')
+                if data['fields']['body']['text'] != source:
+                    raise AssertionError('Structured source body changed before translation')
+                return {'body': {'en': translated}}
+        payload = {'sourceLocale': 'ru', 'fields': {'body': {'text': source, 'targets': ['en']}}}
+        with patch('hermes.pipeline.AIProvider', Provider):
+            result = Pipeline(object()).process({'kind': 'translate', 'payload': payload})
+        self.assertEqual(result['body']['en'], translated)
+
+    def test_article_translation_preserves_html_body_format(self):
+        marker = '<!--creata-article-html:v1-->\n'
+        source = marker + '<style>p{color:blue}</style><p>Новости</p>'
+        translated = marker + '<style>p{color:blue}</style><p>News</p>'
+        class Provider:
+            def __init__(self, api): pass
+            def complete(self, task, data, max_tokens):
+                if 'HTML marker' not in task or 'CSS' not in task:
+                    raise AssertionError('Missing HTML-preservation instruction')
+                if data['fields']['body']['text'] != source:
+                    raise AssertionError('HTML source changed before translation')
+                return {'body': {'en': self.output}}
+        payload = {'sourceLocale': 'ru', 'fields': {'body': {'text': source, 'targets': ['en']}}}
+        with patch('hermes.pipeline.AIProvider', Provider):
+            Provider.output = translated
+            result = Pipeline(object()).process({'kind': 'translate', 'payload': payload})
+            self.assertEqual(result['body']['en'], translated)
+            for invalid in (
+                '<p>News</p>',
+                marker,
+                marker + '<style>p{color:red}</style><p>News</p>',
+                marker + '<style>p{color:blue}</style><p></p>',
+                marker + '<style>p{color:blue}</style><p class="new">News</p>',
+            ):
+                Provider.output = invalid
+                with self.subTest(output=invalid), self.assertRaises(ValueError):
+                    Pipeline(object()).process({'kind': 'translate', 'payload': payload})
+
+    def test_article_translation_rejects_incomplete_or_unrequested_output(self):
+        class Provider:
+            def __init__(self, api): pass
+            def complete(self, task, data, max_tokens): return self.output
+        payload = {'sourceLocale': 'en', 'fields': {'body': {'text': 'Article', 'targets': ['ru', 'kk']}}}
+        for output in ({'body': {'ru': 'Статья'}}, {'body': {'ru': 'Статья', 'kk': 'Мақала', 'en': 'Replacement'}}, {'body': {'ru': ' ', 'kk': 'Мақала'}}):
+            Provider.output = output
+            with self.subTest(output=output), patch('hermes.pipeline.AIProvider', Provider), self.assertRaises(ValueError):
+                Pipeline(object()).process({'kind': 'translate', 'payload': payload})
+
+    def test_article_translation_preserves_inline_photos_without_translating_their_metadata(self):
+        from hermes.pipeline import translate_article
+        photo = '<!--creata-inline-photo:v1 {"assetId":"park","url":"/media/park.jpg","caption":"City park","credit":"Photographer","rights":"Permission"}-->'
+        body = 'Первый абзац.\n\n' + photo + '\n\nВторой абзац.'
+        payload = {'sourceLocale': 'ru', 'fields': {'body': {'text': body, 'targets': ['en']}}}
+
+        def complete(task, data, max_tokens):
+            masked = data['fields']['body']['text']
+            self.assertNotIn('Photographer', masked)
+            self.assertNotIn('/media/park.jpg', masked)
+            return {'body': {'en': masked.replace('Первый абзац.', 'First paragraph.').replace('Второй абзац.', 'Second paragraph.')}}
+
+        self.assertEqual(translate_article(complete, payload)['body']['en'], 'First paragraph.\n\n' + photo + '\n\nSecond paragraph.')
+        self.assertEqual(payload['fields']['body']['text'], body)
+        with self.assertRaises(ValueError):
+            translate_article(lambda *_: {'body': {'en': 'First paragraph.\n\nSecond paragraph.'}}, payload)
+
+    def test_article_translation_rejects_moving_inline_photo_to_another_paragraph(self):
+        from hermes.pipeline import translate_article
+        photo = '<!--creata-inline-photo:v1 {"assetId":"park","url":"/media/park.jpg","caption":"City park","credit":"Photographer","rights":"Permission"}-->'
+        payload = {'sourceLocale': 'ru', 'fields': {'body': {'text': 'Первый.\nВторой.\n' + photo + '\nТретий.', 'targets': ['en']}}}
+
+        def moved_photo(task, data, max_tokens):
+            first, second, marker, third = data['fields']['body']['text'].split('\n')
+            return {'body': {'en': '\n'.join(('First.', marker, 'Second.', 'Third.'))}}
+
+        with self.assertRaises(ValueError):
+            translate_article(moved_photo, payload)
+
     def test_second_url_without_retrieved_text_is_not_corroboration(self):
         evidence,unavailable=source_evidence({'url':'https://example.com/a','text':'Actual evidence'}, {},[{'url':'https://example.com/a'},{'url':'http://127.0.0.1/blocked'}])
         self.assertEqual(len(evidence),1)

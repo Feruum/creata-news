@@ -2586,7 +2586,7 @@
                   },
                   "autosave": {
                     "type": "boolean",
-                    "description": "When true, saves an eligible draft revision without changing its editorial status. Rejected with 409 for active AI work, approved, scheduled, published, or withdrawn revisions. Omitted or false retains the explicit manual-save behavior."
+                    "description": "When true, saves an eligible draft revision without changing its editorial status. Active translation can be superseded by new edits; other active AI drafting and approved, scheduled, published, or withdrawn revisions are rejected with 409. Omitted or false retains the explicit manual-save behavior."
                   },
                   "actionGuide": {
                     "oneOf": [
@@ -3420,6 +3420,41 @@
             "sessionCookie": []
           }
         ]
+      }
+    },
+    "/api/creata/v1/admin/articles/{id}/translate": {
+      "post": {
+        "operationId": "queueArticleTranslation",
+        "description": "Queue Hermes translation of empty localized article fields from the selected language. Existing text is preserved and completed translation creates an unapproved draft revision.",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedRevision": { "type": "integer" },
+                  "sourceLocale": { "$ref": "#/components/schemas/Locale" }
+                },
+                "required": ["expectedRevision", "sourceLocale"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft with the queued translation job",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Article" } } }
+          },
+          "400": { "description": "Invalid language or no missing translations" },
+          "401": { "description": "Sign in required" },
+          "403": { "description": "Permission or CSRF denied" },
+          "409": { "description": "Stale revision, active AI work or protected workflow state" }
+        }
       }
     },
     "/api/creata/v1/admin/articles/{id}/actions": {
@@ -8076,6 +8111,175 @@
         ]
       }
     },
+    "/api/creata/v1/launch-media/{id}": {
+      "get": {
+        "operationId": "getLaunchMedia",
+        "description": "Read the exact current version of an uploaded launch photo. Visible to its owner, launch moderators while the submission is in review, and the public when the matching launch and photo are published outside P0 release mode. Archived or replaced public images and unauthorized or stale versions are not publicly served. Responses are not cached.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Launch submission ID."
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "description": "Opaque image version from the submission photo URL."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decoded and re-encoded launch image",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Includes Cookie."
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Image not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "head": {
+        "operationId": "headLaunchMedia",
+        "description": "Read the exact current version of an uploaded launch photo. Visible to its owner, launch moderators while the submission is in review, and the public when the matching launch and photo are published outside P0 release mode. Archived or replaced public images and unauthorized or stale versions are not publicly served. Responses are not cached. Returns headers only.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Launch submission ID."
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "description": "Opaque image version from the submission photo URL."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Launch image headers",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Includes Cookie."
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Image not found"
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
     "/api/creata/v1/account/launch-submissions": {
       "get": {
         "operationId": "listFounderLaunchSubmissions",
@@ -8139,6 +8343,9 @@
           },
           "400": {
             "description": "Invalid input"
+          },
+          "413": {
+            "description": "Uploaded image too large"
           }
         },
         "security": [
@@ -8186,6 +8393,9 @@
           },
           "400": {
             "description": "Invalid input"
+          },
+          "413": {
+            "description": "Uploaded image too large"
           }
         },
         "security": [
@@ -9096,6 +9306,10 @@
           "revision": {
             "type": "integer"
           },
+          "activeAIJobId": {
+            "type": "string",
+            "description": "Active or last stopped AI job for the current editorial revision; omitted from public articles."
+          },
           "approvedRevision": {
             "type": "integer"
           },
@@ -9795,7 +10009,8 @@
               "discover_sources",
               "classify",
               "draft",
-              "rework"
+              "rework",
+              "translate"
             ]
           },
           "status": {
@@ -12653,7 +12868,15 @@
             "type": "string"
           },
           "photo": {
-            "type": "string"
+            "type": "string",
+            "description": "Existing site-relative or HTTP(S) URL, or the submission's current managed image URL. An empty string removes the image; a valid photoUpload takes precedence."
+          },
+          "photoUpload": {
+            "type": "string",
+            "writeOnly": true,
+            "maxLength": 1048599,
+            "pattern": "^data:image/(jpeg|png);base64,",
+            "description": "Optional JPEG or PNG data URI. Decoded input at most 768 KiB, at most 1600 pixels per side and 2560000 total pixels, normalized image at most 2 MiB. Saved as a versioned photo URL; upload data is never returned."
           }
         }
       },
@@ -12686,7 +12909,15 @@
             "type": "string"
           },
           "photo": {
-            "type": "string"
+            "type": "string",
+            "description": "Existing site-relative or HTTP(S) URL, or the submission's current managed image URL. An empty string removes the image; a valid photoUpload takes precedence."
+          },
+          "photoUpload": {
+            "type": "string",
+            "writeOnly": true,
+            "maxLength": 1048599,
+            "pattern": "^data:image/(jpeg|png);base64,",
+            "description": "Optional JPEG or PNG data URI. Decoded input at most 768 KiB, at most 1600 pixels per side and 2560000 total pixels, normalized image at most 2 MiB. Saved as a versioned photo URL; upload data is never returned."
           },
           "expectedRevision": {
             "type": "integer",

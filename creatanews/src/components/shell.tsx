@@ -32,6 +32,12 @@ function PrimaryNavigation({className,locale}:{className:string;locale:Locale}){
   const t=copy[locale],path=usePathname()
   return <nav className={className} aria-label={t.sections}>{[{href:'',title:t.home,icon:House},{href:'/latest',title:t.latest,icon:Compass},{href:'/profile',title:t.profile,icon:UserRound}].map(({href,title,icon:Icon})=>{const destination=localePath(locale,href);const active=href?path.startsWith(destination):path===destination;return <Link href={destination} key={href} aria-label={title} aria-current={active?'page':undefined}><Icon aria-hidden='true' size={20}/><span><TextRoll>{title}</TextRoll></span></Link>})}</nav>
 }
+function MenuLink({href,label,onNavigate}:{href:string;label:string;onNavigate:()=>void}){
+  return <Link href={href} aria-label={label} onNavigate={onNavigate}>
+    <span className='menu-label'>{label}</span>
+    <span className='menu-label-roll' aria-hidden='true'><TextRoll>{label}</TextRoll></span>
+  </Link>
+}
 function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categories:Category[];popularArticles:Article[]}){
   const t=copy[locale],path=usePathname(),router=useRouter(),dialog=useRef<HTMLDialogElement>(null),[open,setOpen]=useState(false),reduced=useReducedMotion(),bodyOverflow=useRef<string|undefined>(undefined)
   const home=path===localePath(locale,'/v2'),classic=path===localePath(locale),l=homeLabels[locale]
@@ -125,9 +131,9 @@ function SiteHeader({locale,categories,popularArticles}:{locale:Locale;categorie
       </header>
       <div className='menu-explore-grid'>
         <h2 id='menu-heading'>{t.explore}</h2>
-        <nav aria-label={t.topics}><h3>{t.topics}</h3>{topics.map(topic=><Link key={topic.id} href={`${localePath(locale,'/latest')}?section=${topic.id}`} onNavigate={closeMenu}><TextRoll>{topicLabel(topic,locale)}</TextRoll></Link>)}</nav>
+        <nav aria-label={t.topics}><h3>{t.topics}</h3>{topics.map(topic=><MenuLink key={topic.id} href={`${localePath(locale,'/latest')}?section=${topic.id}`} onNavigate={closeMenu} label={topicLabel(topic,locale)}/>)}</nav>
         <nav aria-label={t.regions}><h3>{t.regions}</h3><Link href={localePath(locale,'/regions')} onNavigate={closeMenu}>{regionalCopy[locale].title}</Link>{[centralAsiaRegion,...centralAsianCountries].map(region=><Link key={region} href={`${localePath(locale,'/latest')}?region=${region}`} onNavigate={closeMenu}>{regionLabel(region,locale)}</Link>)}</nav>
-        <nav aria-label={t.sections}><h3>{t.sections}</h3>{links.map(link=><Link key={link.path} href={localePath(locale,link.path)} onNavigate={closeMenu}><TextRoll>{link.title}</TextRoll></Link>)}</nav>
+        <nav aria-label={t.sections}><h3>{t.sections}</h3>{links.map(link=><MenuLink key={link.path} href={localePath(locale,link.path)} onNavigate={closeMenu} label={link.title}/>)}</nav>
       </div>
       <div className='menu-bottom-row'><span className='eyebrow'>{t.learnMore}</span><nav aria-label={t.learnMore}>{learnLinks.map(link=><Link key={link.path} href={localePath(locale,link.path)} onNavigate={closeMenu}>{link.title}</Link>)}</nav></div>
       {home&&<details className='home-menu-popular'><summary>{l.popular}<ArrowUpRight size={16} aria-hidden='true'/></summary><PopularStories locale={locale} articles={popularArticles} categories={categories} imageForArticle={homeStoryImage} onNavigate={closeMenu}/></details>}

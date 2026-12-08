@@ -49,22 +49,27 @@ async function decodeImage(file:File){
   }catch(error){URL.revokeObjectURL(url);throw error}
 }
 
-export async function prepareProfileImage(slot:ProfileMediaSlot,file:File):Promise<File>{
+export async function prepareProfileImage(slot:ProfileMediaSlot,file:File,maxBytes=maxUpload[slot]):Promise<File>{
   validateProfileImage(file)
   let image:Awaited<ReturnType<typeof decodeImage>>
   try{image=await decodeImage(file)}catch{throw new ProfileImageError('invalid-image')}
   try{
     const {sx,sy,sw,sh,width,height}=profileImageGeometry(slot,image.width,image.height)
     const canvas=document.createElement('canvas')
-    canvas.width=width;canvas.height=height
     const context=canvas.getContext('2d')
     if(!context)throw new ProfileImageError('invalid-image')
-    context.fillStyle='#ffffff'
-    context.fillRect(0,0,width,height)
-    context.drawImage(image.source,sx,sy,sw,sh,0,0,width,height)
-    for(const quality of [.88,.74,.60]){
-      const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality))
-      if(blob?.size&&blob.type==='image/jpeg'&&blob.size<=maxUpload[slot])return new File([blob],`${slot}.jpg`,{type:blob.type})
+    const limit=Math.min(maxBytes,maxUpload[slot])
+    // Other form uploads can require a smaller encoded image. Try smaller
+    // dimensions only for those callers; existing profile limits stay intact.
+    for(const scale of limit<maxUpload[slot]?[1,.75,.5]:[1]){
+      canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale))
+      context.fillStyle='#ffffff'
+      context.fillRect(0,0,canvas.width,canvas.height)
+      context.drawImage(image.source,sx,sy,sw,sh,0,0,canvas.width,canvas.height)
+      for(const quality of [.88,.74,.60]){
+        const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality))
+        if(blob?.size&&blob.type==='image/jpeg'&&blob.size<=limit)return new File([blob],`${slot}.jpg`,{type:blob.type})
+      }
     }
     throw new ProfileImageError('file-too-large')
   }finally{image.release()}

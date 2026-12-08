@@ -2,24 +2,56 @@
 import Link from 'next/link'
 import { Bookmark, Check, Link as LinkIcon } from 'lucide-react'
 import { useEffect,useState,useRef } from 'react'
+import type { createApi } from '@creata/contracts'
 import type { Article,Locale,Opportunity } from '@/lib/models'
 import { copy,localePath } from '@/lib/i18n'
 import { useAuth } from './auth-context'
 import { completeViewEvent,prepareViewEvent,viewEventKey } from '@/lib/view-events'
 export type OpportunityContext='catalog'|'related'|'saved'
-export function SaveButton({id,type,locale,className='button button-outline',labels,verificationId,context='catalog'}: {id:string;type:'article'|'opportunity';locale:Locale;className?:string;labels?:{save:string;saved:string};verificationId?:string;context?:OpportunityContext}) {
-  const {auth,loading,request}=useAuth(), [saved,setSaved]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),t=copy[locale]
-  const pendingEvent=useRef<string|undefined>(undefined)
-  useEffect(()=>{pendingEvent.current=undefined},[id,verificationId,auth.user?.id])
-  useEffect(()=>{if(!auth.user){setSaved(false);return}let active=true;request<{articles:Article[];opportunities:Opportunity[]}>('/account/saved').then(result=>{if(active)setSaved((type==='article'?result.articles:result.opportunities).some(item=>item.id===id))}).catch(()=>{});return()=>{active=false}},[auth.user,id,type,request])
-  async function toggle(){setBusy(true);setMessage('');try{
-    const confirmed=type==='opportunity'&&!saved&&Boolean(verificationId)
-    if(type==='opportunity'&&!saved&&auth.capabilities?.p0ReleaseMode&&!verificationId)throw Error('Verification unavailable')
-    if(confirmed&&!pendingEvent.current)pendingEvent.current=crypto.randomUUID()
-    await request(`/account/saved/${type}/${encodeURIComponent(id)}`,{method:saved?'DELETE':'POST',...(confirmed?{body:JSON.stringify({eventId:pendingEvent.current,verificationId,locale,context})}:{})});pendingEvent.current=undefined;setSaved(!saved)
-  }catch{setMessage(t.operationFailed)}finally{setBusy(false)}}
-  if(!loading&&!auth.user)return <Link href={localePath(locale,`/profile?returnTo=${encodeURIComponent(windowSafePath(locale))}`)} className={className}><Bookmark size={15}/>{labels?.save||t.saveArticle}</Link>
-  return <><button className={className} disabled={loading||busy} onClick={toggle} aria-pressed={saved} aria-label={saved?t.removeSaved:t.saveArticle}>{saved?<Check size={15}/>:<Bookmark size={15}/>} {saved?labels?.saved||t.removeSaved:labels?.save||t.saveArticle}</button>{message&&<span className='inline-message error' role='alert'>{message}</span>}</>
+type SaveButtonProps={id:string;type:'article'|'opportunity';locale:Locale;className?:string;labels?:{save:string;saved:string};verificationId?:string;context?:OpportunityContext;
+  /** The owning Saved collection already knows this item is saved. Report only a confirmed DELETE. */
+  onRemoved?:(id:string)=>void}
+export function SaveButton({className='button button-outline',...props}:SaveButtonProps) {
+  const {auth,loading,error,request}=useAuth(),t=copy[props.locale]
+  if(loading||error)return <button type='button' className={className} disabled aria-label={t.saveArticle}><Bookmark size={15}/>{props.labels?.save||t.saveArticle}</button>
+  if(!auth.user)return <Link href={localePath(props.locale,`/profile?returnTo=${encodeURIComponent(windowSafePath(props.locale))}`)} className={className}><Bookmark size={15}/>{props.labels?.save||t.saveArticle}</Link>
+  // A new account, saved target or verification receipt must not inherit a
+  // previous GET response, optimistic state, or a pending event identity.
+  const key=JSON.stringify([auth.user.id,props.id,props.type,props.verificationId,props.locale,props.context,Boolean(props.onRemoved),Boolean(auth.capabilities?.p0ReleaseMode)])
+  return <AccountSaveButton key={key} {...props} className={className} request={request} p0ReleaseMode={Boolean(auth.capabilities?.p0ReleaseMode)}/>
+}
+function AccountSaveButton({id,type,locale,className,labels,verificationId,context='catalog',onRemoved,request,p0ReleaseMode}:SaveButtonProps&{request:ReturnType<typeof createApi>;p0ReleaseMode:boolean}) {
+  const owned=Boolean(onRemoved),t=copy[locale]
+  const [saved,setSaved]=useState<boolean|null>(owned?true:null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[loadFailed,setLoadFailed]=useState(false),[attempt,setAttempt]=useState(0)
+  const pendingEvent=useRef<string|undefined>(undefined),mutation=useRef<AbortController|null>(null)
+  useEffect(()=>()=>mutation.current?.abort(),[])
+  useEffect(()=>{
+    if(owned)return
+    const controller=new AbortController()
+    setSaved(null);setLoadFailed(false)
+    request<{articles:Article[];opportunities:Opportunity[];unavailableOpportunities?:{id:string}[]}>('/account/saved',{signal:controller.signal}).then(result=>{
+      if(!controller.signal.aborted)setSaved((type==='article'?result.articles:[...result.opportunities,...result.unavailableOpportunities??[]]).some(item=>item.id===id))
+    }).catch(()=>{if(!controller.signal.aborted)setLoadFailed(true)})
+    return()=>controller.abort()
+  },[owned,id,type,request,attempt])
+  async function toggle(){
+    if(saved===null||mutation.current)return
+    const controller=new AbortController();mutation.current=controller
+    setBusy(true);setMessage('')
+    try{
+      const confirmed=type==='opportunity'&&!saved&&Boolean(verificationId)
+      if(type==='opportunity'&&!saved&&p0ReleaseMode&&!verificationId)throw Error('Verification unavailable')
+      if(confirmed&&!pendingEvent.current)pendingEvent.current=crypto.randomUUID()
+      await request(`/account/saved/${type}/${encodeURIComponent(id)}`,{method:saved?'DELETE':'POST',signal:controller.signal,...(confirmed?{body:JSON.stringify({eventId:pendingEvent.current,verificationId,locale,context})}:{})})
+      if(controller.signal.aborted)return
+      pendingEvent.current=undefined
+      if(saved&&onRemoved)onRemoved(id)
+      else setSaved(!saved)
+    }catch{if(!controller.signal.aborted)setMessage(t.operationFailed)}
+    finally{if(mutation.current===controller)mutation.current=null;if(!controller.signal.aborted)setBusy(false)}
+  }
+  const retry=()=>{setLoadFailed(false);setAttempt(value=>value+1)}
+  return <><button type='button' className={className} disabled={busy||saved===null&&!loadFailed} onClick={loadFailed?retry:toggle} aria-pressed={saved??undefined} aria-label={loadFailed?t.retry:saved?t.removeSaved:t.saveArticle}>{saved?<Check size={15}/>:<Bookmark size={15}/>} {loadFailed?t.retry:saved?labels?.saved||t.removeSaved:labels?.save||t.saveArticle}</button>{(loadFailed||message)&&<span className='inline-message error basis-full' role='alert'>{message||t.operationFailed}</span>}</>
 }
 function windowSafePath(locale:Locale){return typeof window==='undefined'?`/${locale}`:window.location.pathname}
 export function ShareButton({locale}: {locale:Locale}) {const[copied,setCopied]=useState(false),[error,setError]=useState(false),t=copy[locale];return <><button className='button button-outline' onClick={async()=>{try{await navigator.clipboard.writeText(window.location.href);setCopied(true);setError(false)}catch{setError(true)}}}>{copied?<Check size={15}/>:<LinkIcon size={15}/>} {copied?t.copied:t.copyLink}</button>{error&&<span className='inline-message error' role='alert'>{t.operationFailed}</span>}</>}

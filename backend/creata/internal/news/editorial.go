@@ -18,6 +18,7 @@ func (s *Server) editorialRoutes() {
 	s.handle("POST "+base+"/admin/articles", s.createArticle)
 	s.handle("GET "+base+"/admin/articles/{id}", s.getArticle)
 	s.handle("PATCH "+base+"/admin/articles/{id}", s.patchArticle)
+	s.handle("POST "+base+"/admin/articles/{id}/translate", s.translateArticle)
 	s.handle("POST "+base+"/admin/articles/{id}/actions", s.articleAction)
 	s.handle("GET "+base+"/admin/articles/{id}/revisions", s.revisions)
 	s.handle("GET "+base+"/admin/articles/{id}/research", s.articleResearch)
@@ -293,6 +294,7 @@ func (s *Server) patchArticle(w http.ResponseWriter, r *http.Request) error {
 		}
 		oldAuthor, oldCat := str(a["authorId"]), str(a["categoryId"])
 		applyArticle(a, d)
+		invalidateGeneratedTranslations(a)
 		if !canPublish(u, a) && (str(a["authorId"]) != oldAuthor || str(a["categoryId"]) != oldCat) {
 			return errStatus(403, "Assignment change denied")
 		}
@@ -319,6 +321,9 @@ func (s *Server) patchArticle(w http.ResponseWriter, r *http.Request) error {
 }
 
 func validateEditor(t *Tx, ctx context.Context, a Doc) error {
+	if err := validateInlinePhotoAssets(t, ctx, a); err != nil {
+		return err
+	}
 	if _, e := t.Get(ctx, "author", str(a["authorId"])); e != nil {
 		return errStatus(400, "Article author not found")
 	}

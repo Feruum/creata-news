@@ -1,6 +1,9 @@
 import type {schemas} from './generated'
 export type {schemas,endpoints} from './generated'
-export { articleBodyBlocks, articlePhotoLayout, safeArticlePhotoUrl, safeExternalUrl } from './article-content'
+export { articleBodyBlocks, articlePhotoLayout, articleInlineParts, articleInlinePlainText, safeArticlePhotoUrl, safeExternalUrl, safeMediaImageUrl, INLINE_ARTICLE_PHOTO_PREFIX, inlineArticlePhotoLine, parseInlineArticlePhoto } from './article-content'
+export type { ArticleBlockKind, ArticleBodyBlock, ArticleInlinePart, InlineArticlePhoto } from './article-content'
+export { HTML_ARTICLE_MARKER, MAX_HTML_ARTICLE_BYTES, htmlArticleSource, encodeHtmlArticleBody, htmlArticleWithinLimit, prepareHtmlArticle, articlePlainText } from './article-html'
+export type { PreparedHtmlArticle } from './article-html'
 // Temporarily paused on all reader and editorial surfaces; retained records are not deleted.
 export const storyDevelopmentVisible: boolean = false
 /** Copy JSON response data without the temporarily hidden article extras. */

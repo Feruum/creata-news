@@ -13,6 +13,7 @@ export function ArticleReviewNotes({ notes = [], locale, ecosystem = false }: {
   ecosystem?: boolean
 }) {
   const distinctNotes = [...new Set(notes.map(note => note.trim()).filter(Boolean))]
+  if (!distinctNotes.length) return ecosystem ? <p className='callout'>{tr('chiefHint', locale)}</p> : null
   const details = distinctNotes.filter(note => !isSingleSourceWarning(note))
   const title = tr('reviewNotes', locale)
   const warning = distinctNotes.length > details.length && <span className='review-notes-warning'>
@@ -35,7 +36,7 @@ export function ArticleReviewNotes({ notes = [], locale, ecosystem = false }: {
       </ul>
     </details> : <>
       <h2>{title}</h2>
-      {warning || <p className='panel-description'>{tr('noNotes', locale)}</p>}
+      {warning}
     </>}
     {ecosystem && <p className='callout'>{tr('chiefHint', locale)}</p>}
   </section>

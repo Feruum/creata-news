@@ -1,15 +1,19 @@
-from .ai import AIProvider, validate_draft
+from .ai import AIProvider, LOCALES, validate_draft
 from .collectors import collect, page
 from .classification import validate_classification
 from .accounting import retry_transport, reconcile_phase, load_record, save_record
 from .exa import discover_evidence
 from .source_discovery import run_source_discovery
 from .extract import normalize_url
+from html.parser import HTMLParser
+import json
 import re
 
 MAX_EVIDENCE_ENTRIES = 10
 MAX_EVIDENCE_CHARACTERS = 120000
 MAX_SOURCE_CHARACTERS = 20000
+HTML_ARTICLE_MARKER = '<!--creata-article-html:v1-->\n'
+INLINE_PHOTO_PREFIX = '<!--creata-inline-photo:v1 '
 
 def validate_research(brief,evidence,unavailable):
     if not isinstance(brief,dict) or not isinstance(brief.get('facts'),list):raise ValueError('Research facts must be an array')
@@ -42,6 +46,156 @@ def validate_opportunities(draft,opportunities):
     allowed={o['id'] for o in opportunities}
     if not isinstance(selected,list) or any(not isinstance(oid,str) or oid not in allowed for oid in selected) or len(set(selected))!=len(selected):raise ValueError('Draft selected unknown opportunity identifiers')
     return draft
+
+class _HtmlLayout(HTMLParser):
+    """Compare meaningful text positions and static markup without interpreting it."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.literal = None
+
+    @staticmethod
+    def attrs(value):
+        return tuple(sorted(value, key=lambda pair: (pair[0], pair[1] or '')))
+
+    def handle_starttag(self, tag, attrs):
+        self.parts.append(('open', tag, self.attrs(attrs)))
+        if tag in ('script', 'style'):
+            self.literal = tag
+
+    def handle_startendtag(self, tag, attrs):
+        self.parts.append(('empty', tag, self.attrs(attrs)))
+
+    def handle_endtag(self, tag):
+        self.parts.append(('close', tag))
+        if self.literal == tag:
+            self.literal = None
+
+    def handle_data(self, data):
+        if self.literal:
+            self.parts.append(('literal', data))
+        elif data.strip() and (not self.parts or self.parts[-1] != ('text',)):
+            self.parts.append(('text',))
+
+    def handle_comment(self, data):
+        self.parts.append(('comment', data))
+
+    def handle_decl(self, decl):
+        self.parts.append(('declaration', decl.lower()))
+
+    def handle_pi(self, data):
+        self.parts.append(('instruction', data))
+
+
+def _html_layout(body):
+    source = body[len(HTML_ARTICLE_MARKER):]
+    if not source.strip():
+        raise ValueError('AI translation contains empty HTML')
+    parser = _HtmlLayout()
+    parser.feed(source)
+    parser.close()
+    return parser.parts
+
+
+def _photo_layout(body, prefix):
+    """Keep each figure after the same number of nonempty prose lines."""
+    layout, prose_lines = [], 0
+    for line in body.split('\n'):
+        line = line.removesuffix('\r')
+        if line.startswith(prefix):
+            layout.extend((prose_lines, line))
+            prose_lines = 0
+        elif line.strip():
+            prose_lines += 1
+    return layout + [prose_lines] if layout else []
+
+
+def translate_article(complete, payload):
+    source = payload.get('sourceLocale')
+    fields = payload.get('fields')
+    if source not in LOCALES or not isinstance(fields, dict) or not fields:
+        raise ValueError('Translation requires source text and a supported language')
+    characters = 0
+    for field, request in fields.items():
+        if field not in ('title', 'lead', 'body', 'summary', 'actions') or not isinstance(request, dict):
+            raise ValueError('Invalid article translation field')
+        text = request.get('text')
+        targets = request.get('targets')
+        if not isinstance(text, str) or not text.strip() or not isinstance(targets, list) or not targets:
+            raise ValueError('Translation requires original text and target languages')
+        if any(language not in LOCALES or language == source for language in targets) or len(set(targets)) != len(targets):
+            raise ValueError('Invalid article translation languages')
+        characters += len(text) * len(targets)
+
+    provider_fields = fields
+    photo_refs = {}
+    photo_ref_prefix = '<!--creata-photo-translation-ref:'
+    original_body = fields.get('body', {}).get('text', '')
+    masked_body = original_body
+    if not original_body.startswith(HTML_ARTICLE_MARKER) and _photo_layout(original_body, INLINE_PHOTO_PREFIX):
+        # Rights and storage metadata are not translatable text. Keep them
+        # byte-for-byte, using small deterministic placeholders for the AI.
+        while photo_ref_prefix in original_body:
+            photo_ref_prefix += '_'
+        lines = original_body.split('\n')
+        for index, line in enumerate(lines):
+            if line.startswith(INLINE_PHOTO_PREFIX):
+                token = photo_ref_prefix + str(len(photo_refs) + 1) + '-->'
+                photo_refs[token] = line.removesuffix('\r')
+                lines[index] = token + ('\r' if line.endswith('\r') else '')
+        masked_body = '\n'.join(lines)
+        provider_fields = {**fields, 'body': {**fields['body'], 'text': masked_body}}
+        characters -= (len(original_body) - len(masked_body)) * len(fields['body']['targets'])
+    data = {'sourceLocale': source, 'fields': provider_fields}
+    # The provider adapter bounds SOURCE_DATA. Refuse oversized input instead of
+    # silently sending a truncated article for translation.
+    if len(json.dumps(data, ensure_ascii=False)) > 180000:
+        raise ValueError('Article is too long for one translation request')
+    max_tokens = min(16000, max(1024, characters * 2 + 512))
+    result = complete(
+        'Translate the supplied article text faithfully from sourceLocale into the requested targets '
+        '(ru = Russian, kk = Kazakh, en = English). Preserve meaning, facts, names, dates, numbers, '
+        'URLs, quotes, paragraph breaks and headings. Preserve Markdown block markers for lists, quotations and '
+        'dividers, and keep inline emphasis and link formatting intact. '
+        'When a body starts with the HTML marker <!--creata-article-html:v1--> and a newline, retain that '
+        'prefix exactly and preserve the HTML elements, attributes, CSS, layout and URLs. Translate only readable text. '
+        'For inline photo reference comments, copy each unchanged on its own line in the same position between paragraphs. '
+        'Preserve the number of nonempty lines of prose before, between and after these photo comments. '
+        'Do not research, summarize, expand, rewrite or '
+        'invent content. Return a JSON object with exactly the requested field names; each field is '
+        'an object mapping only its listed target language codes to non-empty translated strings.',
+        data, max_tokens)
+    if not isinstance(result, dict) or set(result) != set(fields):
+        raise ValueError('AI translation must contain exactly the requested fields')
+    for field, request in fields.items():
+        translated = result[field]
+        if not isinstance(translated, dict) or set(translated) != set(request['targets']):
+            raise ValueError('AI translation must contain exactly the requested languages')
+        if any(not isinstance(text, str) or not text.strip() or len(text.encode('utf-8')) > 200000 for text in translated.values()):
+            raise ValueError('AI translation is incomplete or exceeds the article text limit')
+        if field == 'body':
+            html = request['text'].startswith(HTML_ARTICLE_MARKER)
+            if any(text.startswith(HTML_ARTICLE_MARKER) != html for text in translated.values()):
+                raise ValueError('AI translation changed the article body format')
+            if html:
+                layout = _html_layout(request['text'])
+                if any(_html_layout(text) != layout for text in translated.values()):
+                    raise ValueError('AI translation changed HTML layout or removed article content')
+            else:
+                for language, text in translated.items():
+                    if photo_refs:
+                        if _photo_layout(text, photo_ref_prefix) != _photo_layout(masked_body, photo_ref_prefix):
+                            raise ValueError('AI translation changed inline photo placement')
+                        text = '\n'.join(
+                            photo_refs.get(line.removesuffix('\r'), line.removesuffix('\r')) + ('\r' if line.endswith('\r') else '')
+                            for line in text.split('\n')
+                        )
+                    if _photo_layout(text, INLINE_PHOTO_PREFIX) != _photo_layout(original_body, INLINE_PHOTO_PREFIX):
+                        raise ValueError('AI translation changed inline photos')
+                    if len(text.encode('utf-8')) > 200000:
+                        raise ValueError('AI translation exceeds the article text limit')
+                    translated[language] = text
+    return result
 
 def _source_key(url):
     if isinstance(url, str):
@@ -143,6 +297,8 @@ class Pipeline:
             return provider
         def complete(task,data,max_tokens):
             return get_provider().complete(task,data,max_tokens)
+        if kind == 'translate':
+            return self.stage(job, 'translation', lambda: translate_article(complete, payload))
         story=payload.get('story') or {}
         if kind=='classify':
             def classify():

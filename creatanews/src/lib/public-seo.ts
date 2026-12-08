@@ -3,6 +3,7 @@ import type {Article,Locale,Opportunity} from './models'
 import {locales} from './i18n'
 import {siteOrigin} from './api'
 import {demoMode} from '@/demo/config'
+import {articlePlainText} from '@creata/contracts'
 
 export function translatedArticleLocales(article:Pick<Article,'status'|'title'|'body'|'lead'|'format'|'graphic'>):Locale[]{
  if(article.status!=='published')return []
@@ -22,7 +23,7 @@ function socialImage(article:Article,origin:string){
  return origin+'/opengraph-image'
 }
 export function publishedArticleMetadata(article:Article,locale:Locale):Metadata{
- const available=translatedArticleLocales(article),origin=siteOrigin(),path=articlePublicPath(article),title=article.title[locale],description=article.lead?.[locale]||article.body?.[locale]?.slice(0,200)
+ const available=translatedArticleLocales(article),origin=siteOrigin(),path=articlePublicPath(article),title=article.title[locale],description=article.lead?.[locale]||articlePlainText(article.body?.[locale]||'').slice(0,200)
  if(demoMode||!available.includes(locale))return {robots:{index:false,follow:false}}
  return {title,description,alternates:publishedAlternates(origin,path,locale,available),openGraph:{type:'article',title,description,publishedTime:article.publishedAt,url:origin+'/'+locale+path,images:[socialImage(article,origin)]}}
 }

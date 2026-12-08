@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { adminDemo } from './demo'
 import { ArrowRight, Check, FileText, Image, Link2, Plus, RefreshCw, Trash2, UploadCloud } from 'lucide-react'
-import type { Article, Locale, Media } from '@creata/contracts'
+import { encodeHtmlArticleBody, htmlArticleSource, type Article, type Locale, type Media } from '@creata/contracts'
 import { useAdmin, useCategories } from './hooks'
 import { localized } from './domain'
 import { Button, ErrorPanel, ExternalLink, Field } from './ui'
@@ -17,35 +17,35 @@ const copy = {
   ru: {
     title: 'Добавить материалы', intro: 'Ссылки — в Hermes, готовые тексты и документы — сразу в черновики.',
     links: 'Ссылки', text: 'Готовый текст', urls: 'Ссылки для Hermes', urlsHint: 'По одной ссылке на строку', paste: 'Вставить текст', pasteHint: 'Первую строку предложим как заголовок; весь текст останется в черновике.',
-    addLinks: 'В очередь', addText: 'В очередь', files: 'Выберите или перетащите файлы', formats: 'TXT, MD, DOCX до 2 МиБ · JPEG, PNG, WebP, GIF до 10 МиБ', demoFormats:'TXT, MD, DOCX · JPEG, PNG, WebP, GIF до 2 МиБ в демоверсии',
+    addLinks: 'В очередь', addText: 'В очередь', files: 'Выберите или перетащите файлы', formats: 'TXT, MD, DOCX, HTML до 2 МиБ · JPEG, PNG, WebP, GIF до 10 МиБ', demoFormats:'TXT, MD, DOCX, HTML · JPEG, PNG, WebP, GIF до 2 МиБ в демоверсии',
     pick: 'Выбрать файлы', reading: 'Читаем файлы…', lang: 'Язык материала', category: 'Рубрика', defaults: 'Для новых материалов', layer: 'Слой',
     queue: 'Очередь добавления', empty: 'Добавьте ссылку, текст или файл, чтобы собрать пакет.', drafts: 'Готовые тексты', photos: 'Фотографии', sourceUrl: 'Ссылка на первоисточник (необязательно)', cover: 'Обложка', noCover: 'Без обложки', library: 'В медиатеку', assigned: 'Обложка для', editText: 'Посмотреть и изменить текст',
     pending: 'В пакете', running: 'Добавляем…', failed: 'Требует внимания', doneLink: 'Передано Hermes', doneDraft: 'Черновик создан', donePhoto: 'Фото загружено',
     submit: 'Добавить материалы', submitting: 'Добавляем материалы…', clearDone: 'Убрать завершённые', open: 'Открыть черновик', remove: 'Убрать', local: 'Очередь и файлы хранятся только на этой странице до отправки.', discardQueue:'Неотправленные материалы будут потеряны. Выйти со страницы?', waitQueue:'Дождитесь завершения добавления материалов, прежде чем выйти со страницы.',
-    attempted:'Запрос уже был отправлен. Повторите его без изменений, чтобы получить тот же черновик.', discardAttempt:'Запрос мог быть выполнен. Убрать его из очереди без повторной проверки?', duplicate: 'Повторяющаяся ссылка уже в очереди.', limit: 'До 20 материалов и файлов, суммарно до 40 МиБ.', plain: 'DOCX: извлекается только текст; изображения и форматирование не импортируются.',
-    issues: { invalidUrl:'Введите корректную HTTP(S) ссылку.', missingTitle:'Укажите заголовок.', missingBody:'Добавьте текст.', missingCategory:'Выберите доступную вам рубрику.', missingRights:'Укажите автора и права на фото.', coverNotReady:'Сначала нужно загрузить назначенную обложку.', textTooLong:'Текст превышает 180 КБ.', unsupportedFile:'Неподдерживаемый формат файла.', fileTooLarge:'Файл превышает допустимый размер.', emptyDocument:'В документе нет текста.', unreadableDocument:'Не удалось прочитать документ. Попробуйте TXT или MD.', tooManyItems:'Лимит очереди — 20 элементов.', totalFileSize:'Общий размер файлов превышает 40 МиБ.' },
+    attempted:'Запрос уже был отправлен. Повторите его без изменений, чтобы получить тот же черновик.', discardAttempt:'Запрос мог быть выполнен. Убрать его из очереди без повторной проверки?', duplicate: 'Повторяющаяся ссылка уже в очереди.', limit: 'До 20 материалов и файлов, суммарно до 40 МиБ.', plain: 'DOCX — текст. HTML — исходный код с собственным оформлением CSS, без скриптов.',
+    issues: { invalidUrl:'Введите корректную HTTP(S) ссылку.', missingTitle:'Укажите заголовок.', missingBody:'Добавьте текст.', missingCategory:'Выберите доступную вам рубрику.', missingRights:'Укажите автора и права на фото.', coverNotReady:'Сначала нужно загрузить назначенную обложку.', textTooLong:'Текст превышает 180 КБ.', unsupportedFile:'Неподдерживаемый формат файла.', fileTooLarge:'Файл превышает допустимый размер.', emptyDocument:'В документе нет текста.', unreadableDocument:'Не удалось прочитать документ. Проверьте кодировку HTML или попробуйте TXT или MD.', tooManyItems:'Лимит очереди — 20 элементов.', totalFileSize:'Общий размер файлов превышает 40 МиБ.' },
   },
   kk: {
     title: 'Материалдар қосу', intro: 'Сілтемелерді, дайын мәтіндер мен фотоларды бір кезекке жинаңыз. Hermes тек сілтемелерді өңдейді; құжаттар қолжазба болып сақталады.',
     links: 'Сілтемелер', text: 'Дайын мәтін', urls: 'Hermes сілтемелері', urlsHint: 'Әр жолға бір сілтеме', paste: 'Мәтін енгізу', pasteHint: 'Бірінші жол тақырып ретінде ұсынылады; толық мәтін қолжазбада қалады.',
-    addLinks: 'Кезекке қосу', addText: 'Кезекке қосу', files: 'Файлдарды таңдаңыз немесе сүйреп апарыңыз', formats: 'TXT, MD, DOCX — 2 МиБ дейін · JPEG, PNG, WebP, GIF — 10 МиБ дейін', demoFormats:'TXT, MD, DOCX · JPEG, PNG, WebP, GIF — демода 2 МиБ дейін',
+    addLinks: 'Кезекке қосу', addText: 'Кезекке қосу', files: 'Файлдарды таңдаңыз немесе сүйреп апарыңыз', formats: 'TXT, MD, DOCX, HTML — 2 МиБ дейін · JPEG, PNG, WebP, GIF — 10 МиБ дейін', demoFormats:'TXT, MD, DOCX, HTML · JPEG, PNG, WebP, GIF — демода 2 МиБ дейін',
     pick: 'Файлдар таңдау', reading: 'Файлдар оқылуда…', lang: 'Материал тілі', category: 'Айдар', defaults: 'Жаңа материалдар үшін', layer: 'Қабат',
     queue: 'Қосу кезегі', empty: 'Топтама жасау үшін сілтеме, мәтін немесе файл қосыңыз.', drafts: 'Дайын мәтіндер', photos: 'Фотолар', sourceUrl: 'Дереккөз сілтемесі (міндетті емес)', cover: 'Мұқаба', noCover: 'Мұқабасыз', library: 'Медиатекаға', assigned: 'Мұқаба:', editText: 'Мәтінді қарау және өзгерту',
     pending: 'Топтамада', running: 'Қосылуда…', failed: 'Назар аудару қажет', doneLink: 'Hermes-ке жіберілді', doneDraft: 'Қолжазба жасалды', donePhoto: 'Фото жүктелді',
     submit: 'Топтама қосу', submitting: 'Материалдар қосылуда…', clearDone: 'Аяқталғандарды жою', open: 'Қолжазбаны ашу', remove: 'Алып тастау', local: 'Кезек пен файлдар жіберілгенге дейін тек осы бетте сақталады.', discardQueue:'Жіберілмеген материалдар жоғалады. Беттен шығасыз ба?', waitQueue:'Беттен шықпас бұрын материалдардың қосылуын күтіңіз.',
-    attempted:'Сұрау жіберілді. Сол қолжазбаны алу үшін өзгертпей қайталаңыз.', discardAttempt:'Сұрау орындалған болуы мүмкін. Қайта тексермей кезектен алып тастау керек пе?', duplicate: 'Бұл сілтеме кезекте бар.', limit: '20 материал мен файлға дейін, жалпы 40 МиБ дейін.', plain: 'DOCX: тек мәтін алынады; кескіндер мен пішімдеу импортталмайды.',
-    issues: { invalidUrl:'Дұрыс HTTP(S) сілтемесін енгізіңіз.', missingTitle:'Тақырып енгізіңіз.', missingBody:'Мәтін қосыңыз.', missingCategory:'Қолжетімді айдарды таңдаңыз.', missingRights:'Фото авторы мен құқықтарын көрсетіңіз.', coverNotReady:'Алдымен тағайындалған мұқабаны жүктеңіз.', textTooLong:'Мәтін 180 КБ-тан асады.', unsupportedFile:'Файл пішімі қолдау көрсетпейді.', fileTooLarge:'Файл рұқсат етілген өлшемнен үлкен.', emptyDocument:'Құжатта мәтін жоқ.', unreadableDocument:'Құжат оқылмады. TXT немесе MD пайдаланыңыз.', tooManyItems:'Кезекте 20 элементке дейін.', totalFileSize:'Файлдардың жалпы көлемі 40 МиБ-тан асады.' },
+    attempted:'Сұрау жіберілді. Сол қолжазбаны алу үшін өзгертпей қайталаңыз.', discardAttempt:'Сұрау орындалған болуы мүмкін. Қайта тексермей кезектен алып тастау керек пе?', duplicate: 'Бұл сілтеме кезекте бар.', limit: '20 материал мен файлға дейін, жалпы 40 МиБ дейін.', plain: 'DOCX — мәтін. HTML — CSS стилі бар бастапқы код, скрипттерсіз.',
+    issues: { invalidUrl:'Дұрыс HTTP(S) сілтемесін енгізіңіз.', missingTitle:'Тақырып енгізіңіз.', missingBody:'Мәтін қосыңыз.', missingCategory:'Қолжетімді айдарды таңдаңыз.', missingRights:'Фото авторы мен құқықтарын көрсетіңіз.', coverNotReady:'Алдымен тағайындалған мұқабаны жүктеңіз.', textTooLong:'Мәтін 180 КБ-тан асады.', unsupportedFile:'Файл пішімі қолдау көрсетпейді.', fileTooLarge:'Файл рұқсат етілген өлшемнен үлкен.', emptyDocument:'Құжатта мәтін жоқ.', unreadableDocument:'Құжат оқылмады. HTML кодтауын тексеріңіз немесе TXT не MD пайдаланыңыз.', tooManyItems:'Кезекте 20 элементке дейін.', totalFileSize:'Файлдардың жалпы көлемі 40 МиБ-тан асады.' },
   },
   en: {
     title: 'Add materials', intro: 'Collect links, prepared copy and photos in one queue. Hermes processes only links; documents are saved as drafts.',
     links: 'Links', text: 'Prepared copy', urls: 'Links for Hermes', urlsHint: 'One link per line', paste: 'Paste copy', pasteHint: 'The first line becomes the suggested headline; the complete text stays in the draft.',
-    addLinks: 'Queue', addText: 'Queue', files: 'Choose or drop files here', formats: 'TXT, MD, DOCX up to 2 MiB · JPEG, PNG, WebP, GIF up to 10 MiB', demoFormats:'TXT, MD, DOCX · JPEG, PNG, WebP, GIF up to 2 MiB in demo',
+    addLinks: 'Queue', addText: 'Queue', files: 'Choose or drop files here', formats: 'TXT, MD, DOCX, HTML up to 2 MiB · JPEG, PNG, WebP, GIF up to 10 MiB', demoFormats:'TXT, MD, DOCX, HTML · JPEG, PNG, WebP, GIF up to 2 MiB in demo',
     pick: 'Choose files', reading: 'Reading files…', lang: 'Material language', category: 'Category', defaults: 'For new materials', layer: 'Layer',
     queue: 'Intake queue', empty: 'Add a link, paste copy or choose a file to start a batch.', drafts: 'Prepared copy', photos: 'Photos', sourceUrl: 'Source URL (optional)', cover: 'Cover image', noCover: 'No cover', library: 'Media library only', assigned: 'Cover for', editText: 'Review and edit copy',
     pending: 'Staged', running: 'Adding…', failed: 'Needs attention', doneLink: 'Sent to Hermes', doneDraft: 'Draft created', donePhoto: 'Photo uploaded',
     submit: 'Add materials', submitting: 'Adding materials…', clearDone: 'Clear completed', open: 'Open draft', remove: 'Remove', local: 'The queue and files stay on this page only until submitted.', discardQueue:'Unsubmitted materials will be lost. Leave this page?', waitQueue:'Wait for the batch to finish before leaving this page.',
-    attempted:'The request has been sent. Retry it unchanged to retrieve the same draft.', discardAttempt:'The request may have completed. Remove it without checking again?', duplicate: 'That link is already in the queue.', limit: 'Up to 20 materials and files, 40 MiB combined.', plain: 'DOCX: text only; embedded images and formatting are not imported.',
-    issues: { invalidUrl:'Enter a valid HTTP(S) URL.', missingTitle:'Enter a headline.', missingBody:'Add copy.', missingCategory:'Choose a category you can edit.', missingRights:'Add photo credit and usage rights.', coverNotReady:'Upload the assigned cover first.', textTooLong:'The text exceeds 180 KB.', unsupportedFile:'Unsupported file format.', fileTooLarge:'The file exceeds the size limit.', emptyDocument:'The document contains no text.', unreadableDocument:'Could not read this document. Try TXT or MD.', tooManyItems:'The queue is limited to 20 items.', totalFileSize:'The combined files exceed 40 MiB.' },
+    attempted:'The request has been sent. Retry it unchanged to retrieve the same draft.', discardAttempt:'The request may have completed. Remove it without checking again?', duplicate: 'That link is already in the queue.', limit: 'Up to 20 materials and files, 40 MiB combined.', plain: 'DOCX imports text. HTML preserves the source and its CSS layout, without scripts.',
+    issues: { invalidUrl:'Enter a valid HTTP(S) URL.', missingTitle:'Enter a headline.', missingBody:'Add copy.', missingCategory:'Choose a category you can edit.', missingRights:'Add photo credit and usage rights.', coverNotReady:'Upload the assigned cover first.', textTooLong:'The text exceeds 180 KB.', unsupportedFile:'Unsupported file format.', fileTooLarge:'The file exceeds the size limit.', emptyDocument:'The document contains no text.', unreadableDocument:'Could not read this document. Check the HTML encoding or try TXT or MD.', tooManyItems:'The queue is limited to 20 items.', totalFileSize:'The combined files exceed 40 MiB.' },
   },
 } as const
 type Notice = IntakeNotice
@@ -62,7 +62,7 @@ function PhotoThumb({file}: {file: File}) {
   return url?<img className='bulk-photo-thumb' src={url} alt=''/>:null
 }
 
-export function BulkIntake({onOpenArticle,autoOpenSingle=false}: {onOpenArticle: (id: string) => void;autoOpenSingle?:boolean}) {
+export function BulkIntake({onOpenArticle,autoOpenSingle=false,onBusyChange}: {onOpenArticle: (id: string) => void;autoOpenSingle?:boolean;onBusyChange?:(busy:boolean)=>void}) {
   const { api, locale, session, t } = useAdmin()
   const c = copy[locale]
   const client = useQueryClient()
@@ -85,6 +85,7 @@ export function BulkIntake({onOpenArticle,autoOpenSingle=false}: {onOpenArticle:
   const lock = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
   const disabled = busy || reading
+  useEffect(() => { onBusyChange?.(disabled) }, [disabled, onBusyChange])
   const unfinished = items.filter(item => item.state !== 'done').length
   const completed = items.length - unfinished
   const photos = items.filter(item => item.kind === 'photo')
@@ -215,8 +216,8 @@ export function BulkIntake({onOpenArticle,autoOpenSingle=false}: {onOpenArticle:
     {item.state!=='done' && <Button type='button' variant='ghost' className='small' aria-label={c.remove} disabled={disabled} onClick={()=>remove(item.id)}><Trash2 size={14}/></Button>}
   </div>
   const errors = (item:BatchItem) => <>{item.issue && <p className='bulk-error' role='alert'>{c.issues[item.issue]}</p>}{item.error!==undefined && <ErrorPanel error={item.error}/>}</>
-  return <section className='panel bulk-intake' aria-labelledby='bulk-intake-title' data-testid='bulk-intake'>
-    <div className='bulk-intake-heading'><div><h2 id='bulk-intake-title'>{c.title}</h2><p>{c.intro}</p></div><span className='bulk-limit'>{c.limit}</span></div>
+  return <section className='bulk-intake' aria-label={c.title} data-testid='bulk-intake'>
+    <div className='bulk-intake-heading'><p>{c.intro}</p><span className='bulk-limit'>{c.limit}</span></div>
     <div className='bulk-composer'>
       <div className='bulk-paste'>
         <div className='bulk-entry-tabs' role='group' aria-label={c.queue}>
@@ -233,7 +234,7 @@ export function BulkIntake({onOpenArticle,autoOpenSingle=false}: {onOpenArticle:
       </div>
       <div className='bulk-drop' data-over={over} data-testid='bulk-drop' onDragOver={e=>{e.preventDefault();if(!disabled)setOver(true)}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setOver(false)}} onDrop={onDrop}>
         <UploadCloud size={25} aria-hidden='true'/><strong>{c.files}</strong><p>{adminDemo?c.demoFormats:c.formats}</p>
-        <input ref={picker} type='file' hidden multiple accept='.txt,.md,.docx,image/jpeg,image/png,image/webp,image/gif' data-testid='bulk-files' onChange={onFiles} disabled={disabled}/>
+        <input ref={picker} type='file' hidden multiple accept='.txt,.md,.docx,.html,.htm,text/html,image/jpeg,image/png,image/webp,image/gif' data-testid='bulk-files' onChange={onFiles} disabled={disabled}/>
         <Button type='button' variant='secondary' disabled={disabled} onClick={()=>picker.current?.click()}>{reading?c.reading:c.pick}</Button><small>{c.plain}</small>
       </div>
     </div>
@@ -253,6 +254,7 @@ export function BulkIntake({onOpenArticle,autoOpenSingle=false}: {onOpenArticle:
       {!!drafts.length&&<div className='bulk-group'><h4><FileText size={15}/>{c.drafts} <span>{drafts.length}</span></h4>
         <ul>{drafts.map(item=>{
           const readOnly=disabled||item.state==='done'||!!item.attempted
+          const html=htmlArticleSource(item.body)
           const taken=new Set(drafts.filter(row=>row.id!==item.id).map(row=>row.coverId))
           return <li key={item.id} className='bulk-item bulk-draft' data-testid='bulk-item' data-kind='draft' data-state={item.state}>
             <div className='bulk-item-head'><span className='bulk-file-name'>{item.label}</span>{status(item)}{actions(item)}</div>
@@ -269,7 +271,7 @@ export function BulkIntake({onOpenArticle,autoOpenSingle=false}: {onOpenArticle:
                   <Field label={c.layer}>{layerSelect(item.layer,value=>patch(item,{layer:value}),readOnly)}</Field>
                   <Field label={c.sourceUrl} className='bulk-source-url'><input type='url' value={item.sourceUrl} disabled={readOnly} placeholder='https://…' onChange={e=>patch(item,{sourceUrl:e.target.value})}/></Field>
                 </div>
-                <textarea aria-label={t('body')} value={item.body} maxLength={MAX_BODY_BYTES} disabled={readOnly} onChange={e=>patch(item,{body:e.target.value})} rows={6}/>
+                <textarea aria-label={html===null?t('body'):'HTML'} value={html??item.body} maxLength={MAX_BODY_BYTES} disabled={readOnly} onChange={e=>patch(item,{body:html===null?e.target.value:encodeHtmlArticleBody(e.target.value)})} rows={6} spellCheck={html===null}/>
               </details>
             </>}{item.attempted&&item.state==='failed'&&<p className='bulk-photo-target'>{c.attempted}</p>}{errors(item)}
           </li>
